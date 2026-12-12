@@ -509,6 +509,8 @@ pub struct Editor {
     toast: Option<(String, Task<()>)>,
     /// Whether the bottom bar shows, which the corner pills make room for.
     bar_shown: bool,
+    /// Whether the top title/chrome is hidden while typing.
+    chrome_hidden: bool,
     trace: bool,
     spell: RefCell<SpellChecker>,
     a11y_ids: RunIds,
@@ -648,6 +650,7 @@ impl Editor {
             save_failed: false,
             toast: None,
             bar_shown: false,
+            chrome_hidden: false,
             error: None,
             trace: std::env::var_os("FOCAL_TRACE").is_some(),
             spell: RefCell::new(SpellChecker::new()),
@@ -1268,6 +1271,14 @@ impl Editor {
     pub(crate) fn set_bar_shown(&mut self, shown: bool, cx: &mut Context<Self>) {
         if self.bar_shown != shown {
             self.bar_shown = shown;
+            cx.notify();
+        }
+    }
+
+    /// Hides or reveals the top title while typing.
+    pub(crate) fn set_chrome_hidden(&mut self, hidden: bool, cx: &mut Context<Self>) {
+        if self.chrome_hidden != hidden {
+            self.chrome_hidden = hidden;
             cx.notify();
         }
     }
@@ -5037,7 +5048,9 @@ impl Render for Editor {
                     .items_center()
                     .justify_center()
                     .text_size(px(12.))
-                    .text_color(if self.focus_mode {
+                    .text_color(if self.chrome_hidden {
+                        theme.marker.opacity(0.)
+                    } else if self.focus_mode {
                         theme.marker.opacity(DIMMED)
                     } else {
                         theme.marker

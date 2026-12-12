@@ -8,8 +8,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Animation, AnimationExt as _, AnyElement, App, AppContext as _, Context, Entity,
     Focusable as _, FontWeight, InteractiveElement as _, IntoElement, KeyBinding, KeyDownEvent,
-    MouseMoveEvent, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Task,
-    TestSupportExt as _, Window, WindowControlArea, actions, div, px,
+    MouseMoveEvent, ParentElement as _, Pixels, Point, Render, StatefulInteractiveElement as _,
+    Styled as _, Task, TestSupportExt as _, Window, WindowControlArea, actions, div, px,
 };
 
 use crate::bar;
@@ -88,6 +88,10 @@ impl Folder {
 /// How long the bar stays after the pointer leaves it.
 const BAR_LINGER: Duration = Duration::from_secs(1);
 const BAR_FADE: Duration = Duration::from_millis(150);
+/// Moving near the top edge or moving the pointer past this distance brings
+/// hidden window chrome (traffic lights, title, corner buttons) back.
+const CHROME_REVEAL_TOP: f32 = 48.;
+const CHROME_REVEAL_MOVE: f32 = 8.;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Bar {
@@ -120,6 +124,13 @@ pub struct Workspace {
     tag_filter: Option<String>,
     /// The image viewer, while it is open.
     viewer: Option<(Entity<ImageViewer>, gpui_kit::Subscription)>,
+    /// Whether top window chrome (traffic lights, title, corner buttons) is
+    /// hidden while typing, iA Writer style.
+    pub(super) chrome_hidden: bool,
+    /// Last pointer position seen, to ignore tiny trackpad jitters while hidden.
+    last_pointer: Option<Point<Pixels>>,
+    /// Kept alive to restore traffic lights when the window loses focus.
+    _window_activation: gpui_kit::Subscription,
 }
 
 impl Workspace {
@@ -132,6 +143,11 @@ impl Workspace {
         let editor = cx.new(|cx| Editor::new(document, text, window, cx));
         crate::settings::follow_appearance(window, cx);
         let events = cx.subscribe_in(&editor, window, Self::editor_event);
+        let window_activation = cx.observe_window_activation(window, |this, window, cx| {
+            if !window.is_window_active() {
+                this.show_chrome(cx);
+            }
+        });
         Self {
             editor,
             bar: Bar::Hidden,
@@ -147,6 +163,9 @@ impl Workspace {
             key_reference: None,
             tag_filter: None,
             viewer: None,
+            chrome_hidden: false,
+            last_pointer: None,
+            _window_activation: window_activation,
         }
     }
 
@@ -418,6 +437,7 @@ impl Workspace {
         let title = document.title();
         self.editor = cx.new(|cx| Editor::new(document, text, window, cx));
         self.editor_events = cx.subscribe_in(&self.editor, window, Self::editor_event);
+        self.show_chrome(cx);
         self.share_files(cx);
         if let Some((bar, _)) = &self.find_bar {
             let editor = self.editor.clone();
@@ -560,6 +580,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.show_chrome(cx);
         let viewer = cx.new(|cx| ImageViewer::new(images, index, window, cx));
         let subscription = cx.subscribe_in(&viewer, window, |this, _, event, window, cx| {
             let ViewerEvent::Dismiss = event;
@@ -588,6 +609,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.show_chrome(cx);
         let switcher = cx.new(|cx| Switcher::new(items, placeholder, empty, window, cx));
         let subscription = cx.subscribe_in(&switcher, window, move |this, _, event, window, cx| {
             this.switcher = None;
@@ -605,6 +627,7 @@ impl Workspace {
     /// Opens the find bar, or focuses it, seeded with the selected text or
     /// the last query.
     fn open_find_bar(&mut self, replacing: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_chrome(cx);
         if let Some((bar, _)) = &self.find_bar {
             bar.update(cx, |bar, cx| bar.show(replacing, window, cx));
             return;
@@ -654,6 +677,7 @@ impl Workspace {
     }
 
     fn toggle_sidebar(&mut self, _: &ToggleSidebar, _: &mut Window, cx: &mut Context<Self>) {
+        self.show_chrome(cx);
         if let Some(folder) = self.folder(cx) {
             folder.sidebar = !folder.sidebar;
             cx.notify();
@@ -890,6 +914,40 @@ impl Workspace {
         window.focus(&handle, cx);
     }
 
+    fn hide_chrome(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self.chrome_hidden
+            || self.panel.is_some()
+            || self.find_bar.is_some()
+            || self.switcher.is_some()
+            || self.viewer.is_some()
+            || self.key_reference.is_some()
+        {
+            return;
+        }
+        let sidebar_visible = !self.editor.read(cx).focus_mode()
+            && self.folder.as_ref().is_some_and(|folder| folder.sidebar);
+        if sidebar_visible {
+            return;
+        }
+        self.chrome_hidden = true;
+        self.editor
+            .update(cx, |editor, cx| editor.set_chrome_hidden(true, cx));
+        if !window.is_fullscreen() {
+            crate::platform::set_window_buttons_hidden(true);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn show_chrome(&mut self, cx: &mut Context<Self>) {
+        if self.chrome_hidden {
+            self.chrome_hidden = false;
+            self.editor
+                .update(cx, |editor, cx| editor.set_chrome_hidden(false, cx));
+            crate::platform::set_window_buttons_hidden(false);
+            cx.notify();
+        }
+    }
+
     fn hide_bar(&mut self, cx: &mut Context<Self>) {
         self.bar_timer = None;
         if self.bar != Bar::Hidden {
@@ -906,6 +964,18 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.chrome_hidden {
+            let near_top = event.position.y <= px(CHROME_REVEAL_TOP);
+            let moved = self.last_pointer.is_some_and(|prev| {
+                let dx = f32::from(event.position.x - prev.x);
+                let dy = f32::from(event.position.y - prev.y);
+                dx.hypot(dy) >= CHROME_REVEAL_MOVE
+            });
+            if near_top || moved {
+                self.show_chrome(cx);
+            }
+        }
+        self.last_pointer = Some(event.position);
         let from_bottom = window.viewport_size().height - event.position.y;
         let reach = if matches!(self.bar, Bar::Shown(_)) {
             bar::BAR_REACH
@@ -1017,8 +1087,13 @@ impl Render for Workspace {
             .flex()
             .bg(theme.background)
             .on_mouse_move(cx.listener(Self::pointer_moved))
-            // The bar never shows while you type.
-            .capture_key_down(cx.listener(|this, _: &KeyDownEvent, _, cx| this.hide_bar(cx)))
+            // The bar and top window chrome hide while you type.
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                this.hide_bar(cx);
+                if !event.keystroke.modifiers.platform && !event.keystroke.modifiers.control {
+                    this.hide_chrome(window, cx);
+                }
+            }))
             // Entering or leaving focus mode starts from a quiet page, from
             // the keys, the menu or the bar's own button.
             .capture_action(cx.listener(|this, _: &ToggleFocusMode, _, cx| this.hide_bar(cx)))

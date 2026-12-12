@@ -52,6 +52,7 @@ pub enum PanelTab {
 impl Workspace {
     /// Opens the panel on `tab`, or closes it when it already shows it.
     pub(super) fn toggle_panel(&mut self, tab: PanelTab, cx: &mut Context<Self>) {
+        self.show_chrome(cx);
         self.panel = if self.panel == Some(tab) {
             None
         } else {
@@ -219,7 +220,8 @@ impl Workspace {
             .gap(px(2.))
             .p(px(2.))
             .rounded(px(9.))
-            .when(focus_mode, |d| d.opacity(DIMMED))
+            .when(self.chrome_hidden, |d| d.opacity(0.))
+            .when(!self.chrome_hidden && focus_mode, |d| d.opacity(DIMMED))
             .child(
                 button(
                     "corner-outline",
