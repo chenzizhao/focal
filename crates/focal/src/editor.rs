@@ -41,7 +41,7 @@ use crate::document::{self, Document, Stamp};
 use crate::platform::{CloseQuestion, SaveAnswer};
 use crate::settings::{FocusUnit, Settings};
 use crate::spell::{GrammarIssue, SpellChecker};
-use crate::theme::{BOLD_PROSE_FONT, DIMMED, PROSE_FONT, Theme, Typography};
+use crate::theme::{BOLD_PROSE_FONT, DIMMED_DARK, DIMMED_LIGHT, PROSE_FONT, Theme, Typography};
 
 mod changes;
 mod modal;
@@ -3261,7 +3261,14 @@ impl Editor {
                 .clone()
         };
         let styles = highlights.get(index)?;
-        let fade = |color: Hsla| if dimmed { color.opacity(DIMMED) } else { color };
+        let opacity = if dark { DIMMED_DARK } else { DIMMED_LIGHT };
+        let fade = |color: Hsla| {
+            if dimmed {
+                color.opacity(opacity)
+            } else {
+                color
+            }
+        };
         let run = |len: usize, style: Option<&HighlightStyle>| {
             let mut font = font(self.typography.code.clone());
             if let Some(style) = style {
@@ -3730,7 +3737,7 @@ impl Editor {
                 .child(text)
                 .child(
                     div()
-                        .when(self.block_dimmed(&lines), |d| d.opacity(DIMMED))
+                        .when(self.block_dimmed(&lines), |d| d.opacity(theme.dimmed))
                         .child(element),
                 )
                 .into_any_element(),
@@ -3780,7 +3787,7 @@ impl Editor {
             self.typography.prose.clone()
         };
         let mut base = if dimmed {
-            theme.text.opacity(DIMMED)
+            theme.text.opacity(theme.dimmed)
         } else {
             theme.text
         };
@@ -3852,7 +3859,7 @@ impl Editor {
                 let range = analysis.lines.range(line);
                 let clamp =
                     |offset: usize| view.map.to_display(offset.clamp(range.start, range.end));
-                fade_outside(runs, &(clamp(keep.start)..clamp(keep.end)))
+                fade_outside(runs, &(clamp(keep.start)..clamp(keep.end)), theme.dimmed)
             }
             None => runs,
         };
@@ -3895,7 +3902,7 @@ impl Editor {
             }))
             .when(code, |d| {
                 d.px(px(14.)).bg(if dimmed {
-                    theme.code_background.opacity(DIMMED)
+                    theme.code_background.opacity(theme.dimmed)
                 } else {
                     theme.code_background
                 })
@@ -4097,7 +4104,7 @@ impl Editor {
         }
         let fade = |color: Hsla| {
             if self.focus_mode {
-                color.opacity(DIMMED)
+                color.opacity(theme.dimmed)
             } else {
                 color
             }
@@ -4471,7 +4478,7 @@ fn paint_selection(
     ));
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub(crate) fn text_runs(
     runs: &[Run],
     family: &str,
@@ -4482,7 +4489,13 @@ pub(crate) fn text_runs(
     alert: Option<Hsla>,
     dimmed: bool,
 ) -> Vec<TextRun> {
-    let fade = |color: Hsla| if dimmed { color.opacity(DIMMED) } else { color };
+    let fade = |color: Hsla| {
+        if dimmed {
+            color.opacity(theme.dimmed)
+        } else {
+            color
+        }
+    };
     runs.iter()
         .map(|run| {
             let style = run.style;
@@ -4728,15 +4741,15 @@ pub(crate) fn tint(runs: Vec<TextRun>, range: &Range<usize>, color: Hsla) -> Vec
     })
 }
 
-fn fade_outside(runs: Vec<TextRun>, keep: &Range<usize>) -> Vec<TextRun> {
+fn fade_outside(runs: Vec<TextRun>, keep: &Range<usize>, dimmed: f32) -> Vec<TextRun> {
     restyle(runs, keep, false, |part| {
-        part.color = part.color.opacity(DIMMED);
-        part.background_color = part.background_color.map(|c| c.opacity(DIMMED));
+        part.color = part.color.opacity(dimmed);
+        part.background_color = part.background_color.map(|c| c.opacity(dimmed));
         if let Some(underline) = &mut part.underline {
-            underline.color = underline.color.map(|c| c.opacity(DIMMED));
+            underline.color = underline.color.map(|c| c.opacity(dimmed));
         }
         if let Some(strike) = &mut part.strikethrough {
-            strike.color = strike.color.map(|c| c.opacity(DIMMED));
+            strike.color = strike.color.map(|c| c.opacity(dimmed));
         }
     })
 }
@@ -5051,7 +5064,7 @@ impl Render for Editor {
                     .text_color(if self.chrome_hidden {
                         theme.marker.opacity(0.)
                     } else if self.focus_mode {
-                        theme.marker.opacity(DIMMED)
+                        theme.marker.opacity(theme.dimmed)
                     } else {
                         theme.marker
                     })

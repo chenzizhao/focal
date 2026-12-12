@@ -22,7 +22,7 @@ use crate::settings::{
     Appearance, BiggerText, ColumnWidth, Keyboard, OpenSettings, Settings, SmallerText,
 };
 use crate::switcher::GoToHeading;
-use crate::theme::{DIMMED, MONO_FONT, Theme};
+use crate::theme::{MONO_FONT, Theme};
 
 actions!(
     focal,
@@ -221,7 +221,9 @@ impl Workspace {
             .p(px(2.))
             .rounded(px(9.))
             .when(self.chrome_hidden, |d| d.opacity(0.))
-            .when(!self.chrome_hidden && focus_mode, |d| d.opacity(DIMMED))
+            .when(!self.chrome_hidden && focus_mode, |d| {
+                d.opacity(theme.dimmed)
+            })
             .child(
                 button(
                     "corner-outline",

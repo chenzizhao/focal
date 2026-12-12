@@ -43,13 +43,16 @@ impl Typography {
     }
 }
 
-/// The opacity of text that focus mode dims.
-pub const DIMMED: f32 = 0.3;
+/// The opacity of text that focus mode dims in light and dark mode.
+pub const DIMMED_LIGHT: f32 = 0.3;
+pub const DIMMED_DARK: f32 = 0.5;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Theme {
     pub background: Hsla,
     pub text: Hsla,
+    /// Opacity applied to text dimmed by focus mode.
+    pub dimmed: f32,
     /// Revealed Markdown syntax and other quiet text.
     pub marker: Hsla,
     pub link: Hsla,
@@ -102,6 +105,7 @@ impl Theme {
         Self {
             background: rgb(0x00f7_f6f3).into(),
             text: rgb(0x0021_2121).into(),
+            dimmed: DIMMED_LIGHT,
             marker: rgba(0x2121_2166).into(),
             link: rgb(0x0026_6fb5).into(),
             code_background: rgba(0x0000_000a).into(),
@@ -143,6 +147,7 @@ impl Theme {
         Self {
             background: rgb(0x0017_1716).into(),
             text: rgb(0x00d9_d7d2).into(),
+            dimmed: DIMMED_DARK,
             marker: rgba(0xd9d7_d25c).into(),
             link: rgb(0x0068_a9e8).into(),
             code_background: rgba(0xffff_ff0d).into(),
@@ -184,11 +189,12 @@ impl Theme {
     /// Focus mode's colors around the words kept bright: syntax markers,
     /// bullets, quote bars and rules dim, the words do not.
     pub fn focused(self) -> Self {
+        let dimmed = self.dimmed;
         Self {
-            marker: self.marker.opacity(DIMMED),
-            checkbox: self.checkbox.opacity(DIMMED),
-            quote_bar: self.quote_bar.opacity(DIMMED),
-            rule: self.rule.opacity(DIMMED),
+            marker: self.marker.opacity(dimmed),
+            checkbox: self.checkbox.opacity(dimmed),
+            quote_bar: self.quote_bar.opacity(dimmed),
+            rule: self.rule.opacity(dimmed),
             ..self
         }
     }
@@ -196,12 +202,13 @@ impl Theme {
     /// Dimmed text and prefixes: bullets, checkboxes, and quote and callout
     /// bars.
     pub fn faded(self) -> Self {
+        let dimmed = self.dimmed;
         Self {
-            text: self.text.opacity(DIMMED),
-            marker: self.marker.opacity(DIMMED),
-            checkbox: self.checkbox.opacity(DIMMED),
-            quote_bar: self.quote_bar.opacity(DIMMED),
-            alerts: self.alerts.map(|alert| alert.opacity(DIMMED)),
+            text: self.text.opacity(dimmed),
+            marker: self.marker.opacity(dimmed),
+            checkbox: self.checkbox.opacity(dimmed),
+            quote_bar: self.quote_bar.opacity(dimmed),
+            alerts: self.alerts.map(|alert| alert.opacity(dimmed)),
             ..self
         }
     }

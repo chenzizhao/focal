@@ -15,7 +15,7 @@ use gpui_kit::{
 
 use crate::editor::{Editor, PaintedRow, Row, text_runs, tint};
 use crate::grid::{TableOp, TableOpKind};
-use crate::theme::{DIMMED, Theme};
+use crate::theme::Theme;
 
 /// Hover group of a table, for its add-row and add-column buttons.
 const TABLE_GROUP: &str = "focal-table";
@@ -493,7 +493,7 @@ impl Editor {
             .children(rows);
         let element = div()
             .id(("table", table_ix))
-            .when(self.table_dimmed(table_ix), |d| d.opacity(DIMMED))
+            .when(self.table_dimmed(table_ix), |d| d.opacity(theme.dimmed))
             .test_support()
             .group(TABLE_GROUP)
             .relative()
