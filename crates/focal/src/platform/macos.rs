@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSAlertStyle, NSAppearance,
-    NSApplication, NSEvent, NSPasteboard, NSScreen,
+    NSApplication, NSEvent, NSPasteboard, NSScreen, NSWindowButton, NSWindowStyleMask,
 };
 use objc2_foundation::{
     NSBundle, NSFileManager, NSFileManagerItemReplacementOptions, NSNumber, NSString, NSURL,
@@ -49,6 +49,38 @@ pub fn set_appearance(choice: Appearance) {
     };
     let appearance = name.and_then(|name| NSAppearance::appearanceNamed(&NSString::from_str(name)));
     NSApplication::sharedApplication(mtm).setAppearance(appearance.as_deref());
+}
+
+const TRAFFIC_LIGHTS: [NSWindowButton; 3] = [
+    NSWindowButton::CloseButton,
+    NSWindowButton::MiniaturizeButton,
+    NSWindowButton::ZoomButton,
+];
+
+pub fn set_window_buttons_hidden(hidden: bool) {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    let set_for = |window: &objc2_app_kit::NSWindow, hide: bool| {
+        if window.styleMask().contains(NSWindowStyleMask::FullScreen) {
+            return;
+        }
+        for kind in TRAFFIC_LIGHTS {
+            if let Some(button) = window.standardWindowButton(kind) {
+                button.setHidden(hide);
+            }
+        }
+    };
+    if hidden {
+        if let Some(window) = app.keyWindow() {
+            set_for(&window, true);
+        }
+    } else {
+        for window in app.windows() {
+            set_for(&window, false);
+        }
+    }
 }
 
 pub fn key_window_display() -> Option<u64> {

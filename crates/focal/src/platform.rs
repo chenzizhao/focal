@@ -121,6 +121,14 @@ pub fn set_appearance(choice: Appearance) {
     imp::set_appearance(choice);
 }
 
+/// Hides or restores the native window traffic-light buttons (macOS), like iA Writer while typing.
+pub fn set_window_buttons_hidden(hidden: bool) {
+    if cfg!(test) {
+        return;
+    }
+    imp::set_window_buttons_hidden(hidden);
+}
+
 /// The display showing Focal's key window, when the OS exposes it.
 pub fn key_window_display() -> Option<u64> {
     imp::key_window_display()

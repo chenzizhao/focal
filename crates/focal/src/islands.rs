@@ -23,7 +23,7 @@ use gpui_kit::{
 
 use crate::editor::{Editor, EditorEvent, Island, IslandKind, PaintedRow, Row};
 use crate::icons::Icon;
-use crate::theme::{DIMMED, Theme};
+use crate::theme::Theme;
 use crate::viewer::ViewedImage;
 use crate::{diagram, math};
 
@@ -383,7 +383,7 @@ impl Editor {
         div()
             // Focus mode fades a block with the text around it.
             .when(self.block_dimmed(&(island.start..island.end)), |d| {
-                d.opacity(DIMMED)
+                d.opacity(theme.dimmed)
             })
             .relative()
             .child(content)

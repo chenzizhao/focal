@@ -49,6 +49,8 @@ pub const fn set_appearance(_choice: Appearance) {
     // `FOCAL_APPEARANCE` on top of the desktop portal's `window.appearance()`.
 }
 
+pub const fn set_window_buttons_hidden(_hidden: bool) {}
+
 pub const fn key_window_display() -> Option<u64> {
     None
 }
