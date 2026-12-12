@@ -4030,7 +4030,7 @@ impl Editor {
                                 caret_position(&paint_layout, paint_view.map.to_display(head))
                         {
                             window.paint_quad(fill(
-                                Bounds::new(position, size(px(2.), height)),
+                                Bounds::new(position, size(px(3.), height)),
                                 caret_color,
                             ));
                         }
