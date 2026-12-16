@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Focal · Read what your agent wrote</title>
+    <meta
+      name="description"
+      content="A native Markdown editor for macOS and Linux. See every word your agent changed, leave notes and hand them back. Try it in your browser."
+    />
+    <meta name="theme-color" content="#3d85f2" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="canonical" href="https://focal.nheer.io/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://focal.nheer.io/" />
+    <meta property="og:title" content="Focal · Read what your agent wrote" />
+    <meta
+      property="og:description"
+      content="A native Markdown editor for macOS and Linux. See every changed word, leave notes and hand them back to your agent."
+    />
+    <meta property="og:image" content="https://focal.nheer.io/social.png" />
+    <meta
+      property="og:image:alt"
+      content="The words “Read what your agent wrote.” above a Focal window with an agent’s changes marked in green."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/images/icon.png" />
+    <link rel="preload" href="/fonts/iAWriterDuoS-Bold.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="/fonts/iAWriterQuattroS-Regular.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/demo.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="desk opening">
+      <header class="wrap">
+        <a class="brand" href="/"><img src="/images/icon.png" alt="" width="44" height="44" />Focal</a>
+        <nav aria-label="Main">
+          <a href="#video">Video</a>
+          <a href="https://github.com/niklas-heer/focal" data-count="github">GitHub</a>
+          <a href="#install">Install</a>
+        </nav>
+      </header>
+      <main id="main">
+        <div class="wrap hero">
+          <h1>Read what your agent wrote.</h1>
+          <div class="pitch">
+            <p>
+              Focal is a native Markdown editor for macOS and Linux. It marks
+              every changed word and turns your notes into a prompt for the
+              agent.
+            </p>
+            <a class="button" href="#install">Install Focal</a>
+          </div>
+        </div>
+
+        <section id="demo" class="wrap" aria-labelledby="demo-title">
+          <h2 id="demo-title" class="sr">Try a review</h2>
+          <ol class="steps" id="steps">
+            <li data-step="changes">
+              <button type="button" id="run">Let the agent edit the plan</button>
+            </li>
+            <li data-step="note">Select a passage and add a note</li>
+            <li data-step="copy">Copy your notes for the agent</li>
+          </ol>
+
+          <div class="window">
+            <div class="titlebar">
+              <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span>release-plan.md</span>
+            </div>
+            <div class="panes">
+              <div class="page" id="page">
+                <div
+                  id="doc"
+                  class="doc"
+                  contenteditable="true"
+                  inputmode="none"
+                  role="textbox"
+                  aria-multiline="true"
+                  aria-readonly="true"
+                  aria-label="release-plan.md, a sample document"
+                  aria-describedby="hint"
+                  spellcheck="false"
+                  autocorrect="off"
+                  autocapitalize="off"
+                  translate="no"
+                ></div>
+                <noscript>
+                  <img src="/images/hero-light.png" alt="Focal showing a document with a heading, a tip, a task list, a table and typeset math." width="1600" height="1203" />
+                </noscript>
+                <button type="button" id="add" class="bubble" hidden>Add Note…</button>
+                <form id="card" class="card" hidden>
+                  <label for="note" id="card-title">Note for the agent</label>
+                  <textarea id="note" rows="2" maxlength="500" placeholder="Note for the agent…" autocomplete="off"></textarea>
+                  <div>
+                    <button type="button" id="cancel">Cancel</button>
+                    <button type="submit" id="save">Add Note</button>
+                  </div>
+                </form>
+                <div id="pill" class="pill" role="group" aria-label="Changes" hidden>
+                  <button type="button" id="count"></button>
+                  <button type="button" id="previous" aria-label="Previous change">↑</button>
+                  <button type="button" id="next" aria-label="Next change">↓</button>
+                  <button type="button" id="dismiss" aria-label="Dismiss changes">✕</button>
+                </div>
+              </div>
+              <div class="notes" role="group" aria-labelledby="notes-title">
+                <h3 id="notes-title">Notes</h3>
+                <p id="empty">
+                  Select text and choose Add Note. The desktop app saves notes in
+                  <span class="nowrap">release-plan.review.md</span>. This demo keeps them
+                  until you reload the page.
+                </p>
+                <ul id="list"></ul>
+                <div class="panel-actions">
+                  <button type="button" id="line-note">Add Note on This Line</button>
+                  <button type="button" id="copy" hidden>Copy for Agent</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="below">
+            <p id="hint" role="status">
+              This is a sample plan. Run the agent’s edit to see what it changes.
+            </p>
+            <button type="button" id="reset" hidden>Start over</button>
+          </div>
+          <div id="handoff" class="handoff" hidden>
+            <h3>What your agent gets</h3>
+            <pre id="prompt" tabindex="0" aria-label="Prompt for your agent"></pre>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <section id="video" class="wrap video" aria-labelledby="video-title">
+      <a class="poster" href="https://youtu.be/RAGhqeU2rJ0" data-count="video">
+        <img
+          src="/images/video.webp"
+          alt="The same Markdown file twice: raw in a dark terminal and rendered in Focal."
+          width="1536"
+          height="864"
+          loading="lazy"
+        />
+        <span>Watch on YouTube</span>
+      </a>
+      <div>
+        <h2 id="video-title">See the real app in 54 seconds.</h2>
+        <p>
+          One file opens from the terminal. Its Markdown appears under the
+          caret, focus mode clears the page, and an agent’s edit comes back
+          with a note.
+        </p>
+      </div>
+    </section>
+
+    <section class="wrap focus" aria-labelledby="file-title">
+      <h2 id="file-title">Your file stays yours.</h2>
+      <p id="sentences">
+        <span>The <code>.md</code> file on disk is the document.</span>
+        <span>Focal shows headings, tables and math finished, and saves your text exactly as you wrote it.</span>
+        <span>When Git or an agent changes the file, Focal reloads it.</span>
+        <span>If you both changed it, Focal asks which version to keep.</span>
+        <span>There is no library to import into, no account and no analytics in the app.</span>
+      </p>
+      <p class="aside">
+        Focus mode (<kbd>⌘D</kbd>) reads like this: one sentence stays bright
+        and the rest of the page steps back.
+      </p>
+    </section>
+
+    <section class="night" aria-labelledby="diagrams-title">
+      <div class="wrap">
+        <div class="text">
+          <h2 id="diagrams-title">Diagrams and math, drawn in place.</h2>
+          <p>
+            Put the caret in a drawing to edit its source with a live preview.
+            Move away and the picture returns.
+          </p>
+          <p>
+            Focal draws all 22 Mermaid diagram types, Graphviz, Vega-Lite
+            charts, maps and more. Math is typeset with MathJax.
+          </p>
+          <a href="https://github.com/niklas-heer/focal#diagrams-math-and-more" data-count="github">See every supported format</a>
+        </div>
+        <img
+          src="/images/diagrams.png"
+          alt="Focal in dark mode with a Mermaid flowchart and a Vega-Lite bar chart inside a document."
+          width="1600"
+          height="1104"
+          loading="lazy"
+        />
+      </div>
+    </section>
+
+    <section class="wrap folder" aria-labelledby="keys-title">
+      <h2 id="keys-title">One file, or the whole folder.</h2>
+      <div>
+        <img
+          src="/images/folder-mode.png"
+          alt="Focal with a sidebar of Markdown files. The open document has a table, a callout with a wiki link and a flowchart."
+          width="1600"
+          height="1103"
+          loading="lazy"
+        />
+        <div>
+          <table>
+            <caption class="sr">Useful keyboard shortcuts on macOS</caption>
+            <thead><tr><th scope="col">What you want</th><th scope="col">Press</th></tr></thead>
+            <tbody>
+              <tr><td>Jump to another note</td><td><kbd>⌘P</kbd></td></tr>
+              <tr><td>Show the sidebar</td><td><kbd>⌃⌘S</kbd></td></tr>
+              <tr><td>Follow a link or <code>[[wiki link]]</code></td><td><kbd>⌘↩</kbd></td></tr>
+              <tr><td>Go to a heading</td><td><kbd>⇧⌘O</kbd></td></tr>
+              <tr><td>Add a review note</td><td><kbd>⌥⌘M</kbd></td></tr>
+              <tr><td>Step to the next change</td><td><kbd>⌥⌘↓</kbd></td></tr>
+              <tr><td>Export a standalone web page</td><td><kbd>⇧⌘E</kbd></td></tr>
+            </tbody>
+          </table>
+          <p>
+            On Linux, use <kbd>Ctrl</kbd> in place of <kbd>⌘</kbd>. Vim and
+            Helix keys are in Settings.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="desk" aria-labelledby="install-title">
+      <div class="wrap">
+        <h2 id="install-title">Open your next file in Focal.</h2>
+        <div class="systems">
+          <div>
+            <h3>macOS</h3>
+            <p>For Apple Silicon and macOS 14 or later. Homebrew also adds the <code>focal</code> command.</p>
+            <div class="command">
+              <pre tabindex="0" aria-label="Homebrew command">brew install --cask niklas-heer/tap/focal</pre>
+              <button type="button" data-copy>Copy</button>
+            </div>
+            <a class="button" href="https://github.com/niklas-heer/focal/releases/latest" data-count="download">Download for macOS</a>
+          </div>
+          <div>
+            <h3>Linux</h3>
+            <p>For x86_64 with Wayland or X11. Download the <code>.tar.xz</code>, then install it into <code>~/.local</code>.</p>
+            <div class="command">
+              <pre tabindex="0" aria-label="Linux commands">tar -xf focal-*-linux-x86_64.tar.xz
+./focal/install.sh</pre>
+              <button type="button" data-copy>Copy</button>
+            </div>
+            <a class="button" href="https://github.com/niklas-heer/focal/releases/latest" data-count="download">Download for Linux</a>
+          </div>
+        </div>
+        <p class="after">
+          Then run <code>focal notes.md</code>. Focal is young, so
+          <a href="https://github.com/niklas-heer/focal/issues" data-count="github">open an issue</a>
+          when you find a rough edge.
+          <a href="https://github.com/niklas-heer/focal/releases/tag/v{{version}}" data-count="download">What’s new in {{version}}</a>
+        </p>
+        <p id="copied" class="sr" role="status"></p>
+      </div>
+    </section>
+
+    <footer class="wrap">
+      <nav aria-label="Footer">
+        <span>Built by <a href="https://nheer.com/">Niklas Heer</a></span>
+        <a href="https://github.com/niklas-heer/focal" data-count="github">GitHub</a>
+        <a href="https://github.com/niklas-heer/focal/blob/main/LICENSE" data-count="github">MIT license</a>
+        <a href="https://nheer.io/?v=1">More projects</a>
+        <a href="https://nheer.com/imprint/">Imprint</a>
+      </nav>
+      <p>
+        This site keeps daily totals of page loads, the three demo steps and
+        clicks on download, GitHub and video links. Your notes stay in this
+        tab. There are no cookies or visitor IDs, and Do Not Track and Global
+        Privacy Control turn counting off.
+      </p>
+    </footer>
+  </body>
+</html>
