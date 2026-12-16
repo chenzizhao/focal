@@ -380,15 +380,16 @@ async function counters(browser) {
     await review(browser, "mobile", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await keyboard(browser);
     await layout(browser);
-    // These inject a checker and pretend to be a visitor, so keep them local.
+    await accessibility(browser);
+    // Only the local tests emulate visitors with counting enabled.
     if (!live) {
-      await accessibility(browser);
       await counters(browser);
     } else {
       const page = await open(browser);
       assert.equal((await page.request.get(origin + "/missing-check/")).status(), 404);
     }
-    console.log("Passed the review, keyboard, layout, accessibility and counter checks", live ? origin : "locally");
+    console.log("Review, keyboard, layout and accessibility passed", live ? origin : "locally");
+    console.log(live ? "Live 404 passed. No counts sent." : "Counter checks passed.");
   } finally {
     await browser.close();
   }
