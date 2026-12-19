@@ -224,14 +224,6 @@ impl Theme {
     }
 }
 
-/// `JetBrains` Mono, loaded at launch, not exported.
-pub const MORE_FONTS: [&[u8]; 4] = [
-    include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf"),
-    include_bytes!("../../../assets/fonts/JetBrainsMono-Italic.ttf"),
-    include_bytes!("../../../assets/fonts/JetBrainsMono-Bold.ttf"),
-    include_bytes!("../../../assets/fonts/JetBrainsMono-BoldItalic.ttf"),
-];
-
 /// A typeface file Focal carries.
 pub struct Font {
     pub file: &'static str,
