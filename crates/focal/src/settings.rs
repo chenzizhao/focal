@@ -120,12 +120,13 @@ pub enum ProseFont {
     Helvetica,
     System,
     Menlo,
+    JetBrainsMono,
     /// An installed family, by name.
     Custom(String),
 }
 
 impl ProseFont {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Quattro,
         Self::Duo,
         Self::Mono,
@@ -136,6 +137,7 @@ impl ProseFont {
         Self::Helvetica,
         Self::System,
         Self::Menlo,
+        Self::JetBrainsMono,
     ];
 
     /// The name people know the typeface by.
@@ -154,6 +156,7 @@ impl ProseFont {
             #[cfg(not(target_os = "macos"))]
             Self::System => "System Sans",
             Self::Menlo => "Menlo",
+            Self::JetBrainsMono => "JetBrains Mono",
             Self::Custom(family) => family,
         }
     }
@@ -181,6 +184,7 @@ impl ProseFont {
 pub enum CodeFont {
     #[default]
     IaMono,
+    JetBrainsMono,
     Menlo,
     Monaco,
     PtMono,
@@ -189,11 +193,18 @@ pub enum CodeFont {
 }
 
 impl CodeFont {
-    pub const ALL: [Self; 4] = [Self::IaMono, Self::Menlo, Self::Monaco, Self::PtMono];
+    pub const ALL: [Self; 5] = [
+        Self::IaMono,
+        Self::JetBrainsMono,
+        Self::Menlo,
+        Self::Monaco,
+        Self::PtMono,
+    ];
 
     pub fn name(&self) -> &str {
         match self {
             Self::IaMono => "iA Writer Mono",
+            Self::JetBrainsMono => "JetBrains Mono",
             Self::Menlo => "Menlo",
             Self::Monaco => "Monaco",
             Self::PtMono => "PT Mono",
@@ -1431,7 +1442,7 @@ mod tests {
             focus_unit: FocusUnit::Sentence,
             typewriter: false,
             prose_font: ProseFont::Custom("MonoLisa".to_owned()),
-            code_font: CodeFont::Menlo,
+            code_font: CodeFont::JetBrainsMono,
             text_size: TextSize::Large,
             column_width: ColumnWidth::Wide,
             check_grammar: false,
