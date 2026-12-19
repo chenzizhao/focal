@@ -48,6 +48,15 @@ run = "scripts/package-linux"
 description = "Prepare a signed release in build/release: FOCAL_BUILD=N mise run release [-- --notarize]"
 run = "scripts/release"
 
+[tasks.site]
+description = "Build the website in target/site (Python 3.11+)"
+run = "python3 site/build.py"
+
+[tasks.deploy-site]
+description = "Publish focal.nheer.io with Cloudflare Wrangler (needs COUNTER_SERVICE)"
+depends = ["site"]
+run = ["node site/config.mjs", "npx --yes wrangler@4.171.0 deploy --config site/.wrangler/production.json"]
+
 [tasks.clean]
 description = "Remove debug build output (release builds are kept)"
 run = "cargo clean --profile dev"

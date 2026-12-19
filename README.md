@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://focal.nheer.io/#demo">Try the demo</a> ·
   <a href="https://github.com/niklas-heer/focal/releases/latest">Download</a> ·
   <a href="#install">Install</a> ·
   <a href="#features">Features</a> ·
@@ -27,6 +28,8 @@
 Focal brings together the calm of [iA Writer](https://ia.net/writer) and the live rendering of [Bear](https://bear.app). Markdown looks the way it will read: headings are headings, tables are tables, math is typeset. Put the caret into a word and its syntax appears so you can edit it; move away and it hides again.
 
 It works on plain Markdown files wherever they live: your notes folder, a Git repository, or the file an agent just wrote. Nothing is imported into a library, and Focal never reformats your text.
+
+**[Try a review in your browser](https://focal.nheer.io/#demo)** and step through a sample edit word by word. Add notes and copy them as a prompt for your agent.
 
 **[Watch the 54-second film](https://youtu.be/RAGhqeU2rJ0)** on YouTube: one file opened from the terminal, its Markdown appearing under the caret, focus mode, an agent's edit marked word by word, and a note copied back to the agent.
 
@@ -203,6 +206,8 @@ With `brew install graphviz`, Graphviz blocks use the real `dot`, which reads ev
 
 Focal has no accounts and sends no analytics. It goes online only to check for updates (which you can turn off) and to download images a document links to on the web. Diagrams and math are drawn on your Mac. Spelling, grammar and Writing Tools use macOS's own services, which follow your Apple Intelligence and privacy settings.
 
+The [website](https://focal.nheer.io/) is separate from the app. It keeps anonymous daily totals of a few fixed actions, and [its guide](site/README.md#daily-totals) lists them all.
+
 ## Status
 
 Focal is young and used daily by its author; the [releases](https://github.com/niklas-heer/focal/releases) say what each version brought. Expect rough edges, and please [open an issue](https://github.com/niklas-heer/focal/issues) when you find one. The [design document](docs/design.md) describes where it is going.
@@ -227,6 +232,7 @@ Focal is written in Rust with [GPUI](https://gpui.rs), the GPU-accelerated UI fr
 - [Design](docs/design.md): goals, architecture and milestones.
 - [Decision records](decisions/): lasting choices and why they were made (managed with [vrdx](https://github.com/niklas-heer/vrdx)).
 - [GPUI spike findings](docs/gpui-spike.md) and [TextKit findings](docs/spikes/2026-09-29-m0-textkit.md): how the stack was chosen.
+- [Website guide](site/README.md): how focal.nheer.io is built, tested and published.
 - [RELEASE.md](RELEASE.md): how releases are made. [AGENTS.md](AGENTS.md): guidance for coding agents.
 
 An earlier Focal was an Electron, React and CodeMirror prototype. It stalled on rendering that broke while scrolling and survives in Git history at commit `a72a464`.
