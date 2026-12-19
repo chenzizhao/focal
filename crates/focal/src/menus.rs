@@ -12,11 +12,8 @@ use crate::editor::{
     ToggleBullets, ToggleFocusMode, ToggleNumbers, ToggleQuote, ToggleTask, Undo,
 };
 use crate::find_bar::{Find, FindAndReplace, FindNext, FindPrevious};
-use crate::settings::{
-    BiggerText, DefaultTextSize, Keyboard, OpenSettings, SetKeyboard, Settings, SmallerText,
-};
+use crate::settings::{BiggerText, DefaultTextSize, OpenSettings, Settings, SmallerText};
 use crate::switcher::{GoToHeading, QuickOpen};
-use crate::updates::{CheckForUpdates, OpenReleases};
 use crate::windows::{NewWindow, OpenFiles};
 use crate::workspace::{
     GoBack, Minimize, ToggleDarkMode, ToggleInfo, ToggleOutline, ToggleSidebar, Zoom,
@@ -26,18 +23,6 @@ actions!(focal, [AboutFocal, OpenHelp, OpenShortcuts, ReportIssue]);
 
 const REPOSITORY: &str = "https://github.com/niklas-heer/focal";
 
-/// "Check for Updates…" when this Focal can update itself, otherwise a link
-/// to the releases.
-pub fn update_item(cx: &App) -> (&'static str, MenuItem) {
-    if crate::updates::available(cx) {
-        let label = "Check for Updates…";
-        (label, MenuItem::action(label, CheckForUpdates))
-    } else {
-        let label = "Focal Releases…";
-        (label, MenuItem::action(label, OpenReleases))
-    }
-}
-
 pub fn init(cx: &mut App) {
     cx.on_action(|_: &AboutFocal, cx| crate::about::open_window(cx));
     cx.on_action(|_: &OpenHelp, cx| crate::welcome::open(cx));
@@ -46,15 +31,8 @@ pub fn init(cx: &mut App) {
     });
     cx.on_action(|_: &ReportIssue, cx| cx.open_url(&format!("{REPOSITORY}/issues/new")));
     set_menus(cx);
-    // The checkmarks of the editing keys and the style tools follow the
-    // settings.
-    let checked = |settings: &Settings| {
-        (
-            settings.keyboard,
-            settings.syntax_highlight.clone(),
-            settings.style_check,
-        )
-    };
+    // The checkmarks of the style tools follow the settings.
+    let checked = |settings: &Settings| (settings.syntax_highlight.clone(), settings.style_check);
     let mut shown = checked(cx.global::<Settings>());
     cx.observe_global::<Settings>(move |cx| {
         let now = checked(cx.global::<Settings>());
@@ -71,7 +49,6 @@ pub fn init(cx: &mut App) {
 pub fn set_menus(cx: &mut App) {
     let mut focal_items = vec![
         MenuItem::action("About Focal", AboutFocal),
-        update_item(cx).1,
         MenuItem::separator(),
         MenuItem::action("Settings…", OpenSettings),
     ];
@@ -125,13 +102,6 @@ pub fn set_menus(cx: &mut App) {
                 MenuItem::action("Find Next", FindNext),
                 MenuItem::action("Find Previous", FindPrevious),
             ])),
-            MenuItem::separator(),
-            MenuItem::submenu(
-                Menu::new("Editing Keys").items(Keyboard::ALL.map(|keyboard| {
-                    MenuItem::action(keyboard.name(), SetKeyboard(keyboard))
-                        .checked(cx.global::<Settings>().keyboard == keyboard)
-                })),
-            ),
         ]),
         Menu::new("Format").items([
             MenuItem::action("Bold", Bold),

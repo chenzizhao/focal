@@ -562,7 +562,7 @@ enum Piece {
 /// `<mark>`), superscript `^x^` in words, and abbreviations (as `<abbr>`).
 fn inline_extras(text: &str, abbreviations: &[(String, String)]) -> Vec<Event<'static>> {
     let mut pieces = vec![Piece::Text(text.to_owned())];
-    // Obsidian comments are left out; emoji shortcodes become emoji.
+    // Obsidian comments are left out.
     pieces = replace(pieces, |text| {
         let mut found: Vec<(std::ops::Range<usize>, Option<Piece>)> = Vec::new();
         let mut at = 0;
@@ -574,12 +574,6 @@ fn inline_extras(text: &str, abbreviations: &[(String, String)]) -> Vec<Event<'s
             at = close + 2;
         }
         found
-    });
-    pieces = replace(pieces, |text| {
-        crate::analysis::emoji_shortcodes(text)
-            .into_iter()
-            .map(|(range, emoji)| (range, Some(Piece::Text(emoji.to_owned()))))
-            .collect()
     });
     pieces = split(pieces, |text| {
         let mut found = Vec::new();
@@ -820,7 +814,7 @@ mod tests {
     fn math_and_diagrams_are_rendered_by_the_app() {
         let mut seen = Vec::new();
         let html = to_html(
-            "Inline $x^2$.\n\n$$\ny = 1\n$$\n\n```mermaid\nflowchart TD\n  A --> B\n```\n",
+            "Inline $x^2$.\n\n$$\ny = 1\n$$\n\n```vega-lite\n{\"mark\":\"bar\"}\n```\n",
             &mut |embed| {
                 seen.push(format!("{embed:?}"));
                 Some(match embed {
@@ -843,17 +837,17 @@ mod tests {
             html.contains(r#"<figure class="diagram"><svg>diagram</svg></figure>"#),
             "{html}"
         );
-        assert!(seen.iter().any(|s| s.contains("flowchart TD")), "{seen:?}");
+        assert!(seen.iter().any(|s| s.contains("bar")), "{seen:?}");
     }
 
     #[test]
     fn unrendered_embeds_show_their_source() {
-        let html = plain("$a<b$\n\n```mermaid\nA --> B\n```\n");
+        let html = plain("$a<b$\n\n```vega\n{\"a\":\"x<y\"}\n```\n");
         assert!(
             html.contains(r#"<code class="math">a&lt;b</code>"#),
             "{html}"
         );
-        assert!(html.contains("A --&gt; B"), "{html}");
+        assert!(html.contains("x&lt;y"), "{html}");
     }
 
     #[test]
@@ -1027,12 +1021,11 @@ mod tests {
     }
 
     #[test]
-    fn obsidian_syntax_and_emoji_export() {
+    fn obsidian_syntax_export() {
         let html = plain(
-            "Hi %%secret%% there :tada: #idea\n\n%%\nblock secret\n%%\n\n![[Some Note]]\n\n![[pic.png|300]]\n",
+            "Hi %%secret%% there #idea\n\n%%\nblock secret\n%%\n\n![[Some Note]]\n\n![[pic.png|300]]\n",
         );
         assert!(!html.contains("secret"), "comments are left out: {html}");
-        assert!(html.contains("🎉") && !html.contains(":tada:"), "{html}");
         assert!(html.contains(r#"<span class="tag">#idea</span>"#), "{html}");
         assert!(
             html.contains(r#"<a href="Some%20Note.md">Some Note</a>"#),
@@ -1072,7 +1065,7 @@ mod tests {
 
     #[test]
     fn diagrams_keep_their_own_styles() {
-        let html = to_html("```mermaid\nA\n```\n", &mut |embed| match embed {
+        let html = to_html("```vega\n{}\n```\n", &mut |embed| match embed {
             Embed::Diagram(..) => Some("<svg><style>.a{}</style></svg>".into()),
             _ => None,
         });
@@ -1082,13 +1075,12 @@ mod tests {
     #[test]
     fn diagrams_export_with_their_language() {
         let mut seen = Vec::new();
-        to_html("```dot\ndigraph { a }\n```\n", &mut |embed| {
+        to_html("```vega\n{\"mark\":\"bar\"}\n```\n", &mut |embed| {
             seen.push(format!("{embed:?}"));
             None
         });
         assert!(
-            seen.iter()
-                .any(|s| s.contains("Graphviz") && s.contains("digraph")),
+            seen.iter().any(|s| s.contains("Vega") && s.contains("bar")),
             "{seen:?}"
         );
     }

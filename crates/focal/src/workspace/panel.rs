@@ -18,9 +18,7 @@ use super::Workspace;
 use crate::bar::tooltip_for;
 use crate::editor::{CopyHtml, ExportHtml, ExportPdf, Print, ShowInFinder, ToggleFocusMode};
 use crate::icons::Icon;
-use crate::settings::{
-    Appearance, BiggerText, ColumnWidth, Keyboard, OpenSettings, Settings, SmallerText,
-};
+use crate::settings::{Appearance, BiggerText, ColumnWidth, OpenSettings, Settings, SmallerText};
 use crate::switcher::GoToHeading;
 use crate::theme::{MONO_FONT, Theme};
 
@@ -759,17 +757,6 @@ fn writing_section(settings: &Settings, focus_mode: bool, theme: &Theme) -> impl
                 .child(div().text_size(px(12.)).child("Syntax highlight"))
                 .child(crate::settings::part_chips(settings, theme)),
         )
-        .child(quick_row("Keys", theme).child(crate::settings::segmented(
-            "panel-keys",
-            &[
-                (Keyboard::Standard, "Standard"),
-                (Keyboard::Vim, "Vim"),
-                (Keyboard::Helix, "Helix"),
-            ],
-            settings.keyboard,
-            |s, v| s.keyboard = v,
-            theme,
-        )))
 }
 
 /// The files and folders opened lately, the current one marked; a click

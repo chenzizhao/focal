@@ -25,7 +25,7 @@ pub fn open(cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use focal_core::analysis::{LineKind, analyze};
-    use focal_core::blocks::{DiagramLanguage, diagram_blocks, math_blocks};
+    use focal_core::blocks::math_blocks;
 
     use super::TEXT;
 
@@ -49,9 +49,6 @@ mod tests {
         );
         assert_eq!(analysis.tables.len(), 1, "one small table");
         assert_eq!(math_blocks(&analysis, TEXT).len(), 1, "one formula");
-        let diagrams = diagram_blocks(&analysis, TEXT);
-        assert_eq!(diagrams.len(), 1, "one diagram");
-        assert_eq!(diagrams[0].language, DiagramLanguage::Mermaid);
         assert_eq!(TEXT.matches("- [ ]").count(), 3, "three boxes to tick");
     }
 }

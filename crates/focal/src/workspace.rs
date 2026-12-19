@@ -180,7 +180,6 @@ impl Workspace {
         let here = editor.path().map(PathBuf::from);
         match event {
             EditorEvent::Jumped(from) => self.history.push((here, from.clone())),
-            EditorEvent::Searched(query) => self.last_query = Some(query.clone()),
             EditorEvent::NotesChanged => cx.notify(),
             EditorEvent::ViewImages(images, index) => {
                 self.open_viewer(images.clone(), *index, window, cx);

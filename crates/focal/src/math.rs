@@ -3,13 +3,15 @@
 //! loaded on first use (about 70 ms); each formula then takes a few
 //! milliseconds.
 
+use std::io::Read as _;
 use std::sync::OnceLock;
 use std::sync::mpsc;
 
+use flate2::read::GzDecoder;
 use rquickjs::{Context, Function, Runtime};
 
-/// `MathJax`'s TeX input and SVG output, bundled by `scripts/mathjax`.
-const MATHJAX: &str = include_str!("../../../assets/mathjax/mathjax.js");
+/// `MathJax`'s TeX input and SVG output, gzipped for binary size.
+const MATHJAX_GZ: &[u8] = include_bytes!("../../../assets/mathjax/mathjax.js.gz");
 
 /// The height of an "x" in `MathJax`'s TeX fonts, in ems; its SVGs measure in
 /// these units.
@@ -27,7 +29,11 @@ impl Engine {
         let runtime = Runtime::new().map_err(|e| e.to_string())?;
         runtime.set_max_stack_size(4 * 1024 * 1024);
         let context = Context::full(&runtime).map_err(|e| e.to_string())?;
-        context.with(|ctx| ctx.eval::<(), _>(MATHJAX).map_err(|e| e.to_string()))?;
+        let mut mathjax = String::new();
+        GzDecoder::new(MATHJAX_GZ)
+            .read_to_string(&mut mathjax)
+            .map_err(|e| e.to_string())?;
+        context.with(|ctx| ctx.eval::<(), _>(mathjax).map_err(|e| e.to_string()))?;
         Ok(Self {
             _runtime: runtime,
             context,

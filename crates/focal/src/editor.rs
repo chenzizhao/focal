@@ -24,8 +24,8 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AccessibleAction, EventEmitter, HighlightStyle, Role, SharedString,
-    StatefulInteractiveElement as _, TestSupportExt as _, WindowAppearance,
+    AccessibleAction, EventEmitter, Role, SharedString, StatefulInteractiveElement as _,
+    TestSupportExt as _,
 };
 use gpui_kit::{
     App, Bounds, ClipboardItem, Context, CursorStyle, ElementInputHandler, EntityInputHandler,
@@ -41,10 +41,9 @@ use crate::document::{self, Document, Stamp};
 use crate::platform::{CloseQuestion, SaveAnswer};
 use crate::settings::{FocusUnit, Settings};
 use crate::spell::{GrammarIssue, SpellChecker};
-use crate::theme::{BOLD_PROSE_FONT, DIMMED_DARK, DIMMED_LIGHT, PROSE_FONT, Theme, Typography};
+use crate::theme::{BOLD_PROSE_FONT, PROSE_FONT, Theme, Typography};
 
 mod changes;
-mod modal;
 mod notes;
 mod paste;
 mod style_marks;
@@ -145,9 +144,6 @@ pub enum EditorEvent {
     /// The caret jumped (to an anchor or a footnote) from this selection,
     /// which "back" returns to.
     Jumped(Range<usize>),
-    /// Vim or Helix searched for this text, which ⌘G and the find bar go on
-    /// with.
-    Searched(String),
     /// The review notes changed, or were copied.
     NotesChanged,
     /// Show these images in the image viewer, starting with this one.
@@ -224,12 +220,6 @@ const PRINT_LOAD_LIMIT: Duration = Duration::from_secs(20);
 const PRINT_GRACE: Duration = Duration::from_secs(10);
 /// Key bindings for the input of the table cell being edited.
 const CELL_CONTEXT: &str = "FocalCell > Input";
-/// Code blocks whose highlights are kept.
-const HIGHLIGHT_CACHE_LIMIT: usize = 2_000;
-/// Highlight styles per line of a code block.
-type BlockHighlights = Vec<Vec<(Range<usize>, HighlightStyle)>>;
-/// Block highlights by language, content hash and dark appearance.
-type HighlightCache = std::collections::HashMap<(&'static str, u64, bool), Rc<BlockHighlights>>;
 /// Distinct line texts whose spelling results are kept.
 const SPELL_CACHE_LIMIT: usize = 20_000;
 const AUTOSAVE_DELAY: Duration = Duration::from_millis(400);
@@ -522,8 +512,6 @@ pub struct Editor {
     /// Correct misspelled words as they are finished (also needs the
     /// system's switch).
     pub(crate) correct_spelling: bool,
-    /// Syntax highlights per code block, by language, content hash and appearance.
-    highlights: RefCell<HighlightCache>,
     save_task: Option<Task<()>>,
     /// Watches the file for changes on disk; dropping it stops watching.
     watch: Option<(notify::RecommendedWatcher, Task<()>)>,
@@ -575,10 +563,6 @@ pub struct Editor {
     /// query they were found for.
     found: Rc<[Range<usize>]>,
     found_for: Option<(u64, String)>,
-    /// Vim's or Helix's state while one of them edits.
-    modal: Option<focal_core::modal::Modal>,
-    /// Sends keys to Vim or Helix before Focal's bindings see them.
-    _modal_keys: gpui_kit::Subscription,
     /// While files are dragged over: what dropping them does, and where.
     drop_hint: Option<(String, Point<Pixels>)>,
     /// Mark filler words, clichés and redundancies; color these parts of
@@ -659,7 +643,6 @@ impl Editor {
             grammar_cache: RefCell::default(),
             check_grammar: settings.check_grammar,
             correct_spelling: settings.correct_spelling && crate::spell::system_corrects_spelling(),
-            highlights: RefCell::default(),
             save_task: None,
             watch: None,
             grid: None,
@@ -686,8 +669,6 @@ impl Editor {
             query: None,
             found: Rc::default(),
             found_for: None,
-            modal: modal::for_keyboard(settings.keyboard),
-            _modal_keys: Self::intercept_modal_keys(cx),
             drop_hint: None,
             style_check: settings.style_check,
             syntax_highlight: settings.syntax_highlight.clone(),
@@ -1879,9 +1860,6 @@ impl Editor {
     // ---- Actions ---------------------------------------------------------
 
     fn backspace(&mut self, _: &Backspace, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(modal) = &mut self.modal {
-            modal.backspaced();
-        }
         if self.selection.is_empty() {
             let head = self.head();
             if let Some(change) = editing::backspace_prefix(&self.snapshot.analysis, head) {
@@ -2127,9 +2105,6 @@ impl Editor {
     }
 
     fn newline(&mut self, _: &Newline, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(modal) = &mut self.modal {
-            modal.typed("\n");
-        }
         self.insert_newline(cx);
     }
 
@@ -2629,9 +2604,6 @@ impl Editor {
         if query == self.query {
             return;
         }
-        if let (Some(modal), Some(query)) = (&mut self.modal, &query) {
-            modal.remember_search(query);
-        }
         self.query = query;
         self.find_matches(self.buffer.version());
         match find::next_match(&self.found, self.selection.start) {
@@ -2650,21 +2622,6 @@ impl Editor {
         if let Some(ix) = found {
             self.select(self.found[ix].clone(), cx);
         }
-    }
-
-    /// Highlights the matches of `query`, or no longer, leaving the
-    /// selection to Vim or Helix.
-    pub(crate) fn show_matches(&mut self, query: Option<String>, cx: &mut Context<Self>) {
-        let query = query.filter(|query| !query.is_empty());
-        if query == self.query {
-            return;
-        }
-        self.query.clone_from(&query);
-        self.find_matches(self.buffer.version());
-        if let Some(query) = query {
-            cx.emit(EditorEvent::Searched(query));
-        }
-        cx.notify();
     }
 
     /// Selects the next or previous match of `query` without highlighting
@@ -3087,9 +3044,6 @@ impl Editor {
     ) {
         window.focus(&self.focus_handle, cx);
         self.goal_x = None;
-        if let Some(modal) = &mut self.modal {
-            modal.reset();
-        }
         let Some(hit) = self.hit_test(event.position) else {
             return;
         };
@@ -3215,92 +3169,6 @@ impl Editor {
         self.reversed = focus < anchor;
         self.goal_x = None;
         self.after_selection(cx);
-    }
-
-    // ---- Code highlighting ------------------------------------------------
-
-    /// Highlighted runs for a line of a fenced code block in a known language.
-    fn code_runs(
-        &self,
-        line: usize,
-        view: &LineView,
-        base: Hsla,
-        dimmed: bool,
-        dark: bool,
-    ) -> Option<Vec<TextRun>> {
-        let analysis = &self.snapshot.analysis;
-        let info = analysis.info(line);
-        if info.kind != LineKind::Code {
-            return None;
-        }
-        let block = analysis.code_blocks.get(info.code_block?)?;
-        let language = crate::highlight::language_name(block.language.as_deref()?)?;
-        let lines: Vec<usize> = block
-            .lines
-            .clone()
-            .filter(|&l| analysis.info(l).kind == LineKind::Code)
-            .collect();
-        let index = lines.iter().position(|&l| l == line)?;
-        let texts: Vec<&str> = lines
-            .iter()
-            .map(|&l| &self.text()[analysis.content_range(l)])
-            .collect();
-        let mut hasher = DefaultHasher::new();
-        texts.hash(&mut hasher);
-        let key = (language, hasher.finish(), dark);
-        let highlights = {
-            let mut cache = self.highlights.borrow_mut();
-            if cache.len() > HIGHLIGHT_CACHE_LIMIT {
-                cache.clear();
-            }
-            cache
-                .entry(key)
-                .or_insert_with(|| {
-                    Rc::new(crate::highlight::highlight_block(language, &texts, dark))
-                })
-                .clone()
-        };
-        let styles = highlights.get(index)?;
-        let opacity = if dark { DIMMED_DARK } else { DIMMED_LIGHT };
-        let fade = |color: Hsla| {
-            if dimmed {
-                color.opacity(opacity)
-            } else {
-                color
-            }
-        };
-        let run = |len: usize, style: Option<&HighlightStyle>| {
-            let mut font = font(self.typography.code.clone());
-            if let Some(style) = style {
-                font.weight = style.font_weight.unwrap_or(font.weight);
-                font.style = style.font_style.unwrap_or(font.style);
-            }
-            TextRun {
-                len,
-                font,
-                color: fade(style.and_then(|s| s.color).unwrap_or(base)),
-                background_color: None,
-                underline: None,
-                strikethrough: None,
-            }
-        };
-        let mut runs = Vec::new();
-        let mut at = 0;
-        for (range, style) in styles {
-            let range = range.start.max(at).min(view.text.len())..range.end.min(view.text.len());
-            if range.start >= range.end {
-                continue;
-            }
-            if range.start > at {
-                runs.push(run(range.start - at, None));
-            }
-            runs.push(run(range.len(), Some(style)));
-            at = range.end;
-        }
-        if at < view.text.len() {
-            runs.push(run(view.text.len() - at, None));
-        }
-        Some(runs)
     }
 
     // ---- Spelling -----------------------------------------------------------
@@ -3472,7 +3340,6 @@ impl Editor {
         self.syntax_highlight.clone_from(&settings.syntax_highlight);
         self.correct_spelling =
             settings.correct_spelling && crate::spell::system_corrects_spelling();
-        self.set_keyboard(settings.keyboard, cx);
         self.refresh();
         self.remeasure();
         cx.notify();
@@ -3828,24 +3695,16 @@ impl Editor {
                 marked = mark_runs(&marked, &ranges, part.style());
             }
         }
-        let dark = matches!(
-            crate::settings::effective_appearance(window, cx),
-            WindowAppearance::Dark | WindowAppearance::VibrantDark
+        let runs = text_runs(
+            &marked,
+            &family,
+            &self.typography.code,
+            weight,
+            base,
+            theme,
+            info.alert.map(|a| theme.alert(a)),
+            dimmed,
         );
-        let runs = self
-            .code_runs(line, &view, base, dimmed, dark)
-            .unwrap_or_else(|| {
-                text_runs(
-                    &marked,
-                    &family,
-                    &self.typography.code,
-                    weight,
-                    base,
-                    theme,
-                    info.alert.map(|a| theme.alert(a)),
-                    dimmed,
-                )
-            });
         // A list marker or quote bar dims with its line, or with a sentence
         // elsewhere in the paragraph.
         let prefix_dimmed = dimmed
@@ -3873,10 +3732,6 @@ impl Editor {
 
         let selection = self.selection.clone();
         let head = self.head();
-        // Vim's block cursor, over the character it is on.
-        let block = self
-            .modal_block()
-            .map(|at| (at, self.buffer.next_grapheme(at).min(line_range.end)));
         let focused = self.focus_handle.clone();
         let painted = self.painted.clone();
         let paint_layout = layout.clone();
@@ -4005,25 +3860,6 @@ impl Editor {
                             return;
                         }
                         let height = paint_layout.line_height();
-                        if let Some((at, end)) = block {
-                            if line_range.start <= at
-                                && at <= line_range.end
-                                && let Some(position) =
-                                    caret_position(&paint_layout, paint_view.map.to_display(at))
-                            {
-                                // As wide as the character, or half a line on
-                                // an empty line or at a wrap.
-                                let width = paint_layout
-                                    .position_for_index(paint_view.map.to_display(end))
-                                    .filter(|next| next.y == position.y && next.x > position.x)
-                                    .map_or(height * 0.5, |next| next.x - position.x);
-                                window.paint_quad(fill(
-                                    Bounds::new(position, size(width, height)),
-                                    caret_color.opacity(0.35),
-                                ));
-                            }
-                            return;
-                        }
                         let on_line = line_range.start <= head && head <= line_range.end;
                         if on_line
                             && let Some(position) =
@@ -4801,9 +4637,6 @@ impl EntityInputHandler for Editor {
         self.marked = None;
         let caret = range.start + text.len();
         self.edit(range, text, caret..caret, EditKind::Typing, cx);
-        if let Some(modal) = &mut self.modal {
-            modal.typed(text);
-        }
         self.correct_finished_word(text, cx);
     }
 
@@ -4920,11 +4753,7 @@ impl Render for Editor {
             .key_context({
                 let mut context = gpui_kit::KeyContext::new_with_defaults();
                 context.add(CONTEXT);
-                if self.dismissable_changes()
-                    && self.modal.is_none()
-                    && self.grid.is_none()
-                    && self.selection.is_empty()
-                {
+                if self.dismissable_changes() && self.grid.is_none() && self.selection.is_empty() {
                     context.add("changes");
                 }
                 context
@@ -5075,7 +4904,6 @@ impl Render for Editor {
             .children(banner)
             .children(self.render_toast(has_banner, &theme))
             .children(preview)
-            .children(self.render_modal_status(&theme))
             .children(self.render_changes_pill(&theme, cx))
             .children(self.render_drop_hint(&theme, cx))
     }

@@ -26,36 +26,21 @@ build="${FOCAL_BUILD:-1}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$build" =~ ^[1-9][0-9]*$ ]] || { echo "Invalid version $version ($build)." >&2; exit 65; }
 
 cargo build --release -p focal
-sparkle="$(scripts/sparkle)"
 
 staging="$(mktemp -d "$root/build/.Focal.XXXXXX")"
 trap 'rm -rf "$staging"' EXIT
 app="$staging/Focal.app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp target/release/focal "$app/Contents/MacOS/focal"
 sed -e "s/<string>VERSION</<string>$version</" -e "s/<string>BUILD</<string>$build</" \
   packaging/Info.plist > "$app/Contents/Info.plist"
 cp packaging/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp assets/fonts/LICENSE.md "$app/Contents/Resources/Fonts-LICENSE.md"
 cp assets/mathjax/LICENSE "$app/Contents/Resources/MathJax-LICENSE"
-cp -R "$sparkle/Sparkle.framework" "$app/Contents/Frameworks/"
-if [[ -n "$feed" ]]; then
-  /usr/libexec/PlistBuddy -c "Add :SUFeedURL string $feed" "$app/Contents/Info.plist"
-  /usr/libexec/PlistBuddy -c "Add :SUPublicEDKey string $public_key" "$app/Contents/Info.plist"
-fi
 plutil -lint -s "$app/Contents/Info.plist"
 
-framework="$app/Contents/Frameworks/Sparkle.framework"
 if [[ -n "$identity" ]]; then
-  # The hardened runtime needs every nested executable signed by the same
-  # team; sign from the inside out.
-  sign=(codesign --force --sign "$identity" --options runtime --timestamp)
-  "${sign[@]}" "$framework/Versions/B/XPCServices/Installer.xpc"
-  "${sign[@]}" --preserve-metadata=entitlements "$framework/Versions/B/XPCServices/Downloader.xpc"
-  "${sign[@]}" "$framework/Versions/B/Autoupdate"
-  "${sign[@]}" "$framework/Versions/B/Updater.app"
-  "${sign[@]}" "$framework"
-  "${sign[@]}" "$app"
+  codesign --force --sign "$identity" --options runtime --timestamp "$app"
 else
   codesign --force --deep --sign - "$app"
 fi

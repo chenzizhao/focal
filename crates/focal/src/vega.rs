@@ -2,13 +2,15 @@
 //! embedded `QuickJS` engine (no web view), as math is (see `math.rs`). One
 //! worker thread owns the engine, loaded on first use.
 
+use std::io::Read as _;
 use std::sync::OnceLock;
 use std::sync::mpsc;
 
+use flate2::read::GzDecoder;
 use rquickjs::{CatchResultExt as _, Context, Function, Promise, Runtime};
 
-/// Vega and Vega-Lite, bundled by `scripts/vega`.
-const VEGA: &str = include_str!("../../../assets/vega/vega.js");
+/// Vega and Vega-Lite, gzipped for binary size.
+const VEGA_GZ: &[u8] = include_bytes!("../../../assets/vega/vega.js.gz");
 
 /// What `QuickJS` lacks and Vega uses: `structuredClone` (for plain data,
 /// through JSON), and `setTimeout` with a queue the worker runs after the
@@ -42,7 +44,11 @@ impl Engine {
             ctx.globals()
                 .set("focalTextWidth", measure)
                 .map_err(|e| e.to_string())?;
-            ctx.eval::<(), _>(VEGA)
+            let mut vega = String::new();
+            GzDecoder::new(VEGA_GZ)
+                .read_to_string(&mut vega)
+                .map_err(|e| e.to_string())?;
+            ctx.eval::<(), _>(vega)
                 .catch(&ctx)
                 .map_err(|e| e.to_string())
         })?;
@@ -94,8 +100,8 @@ fn fonts() -> &'static [Option<FontData>; 2] {
         let mut db = fontdb::Database::new();
         db.load_system_fonts();
         let bundled = [
-            crate::theme::MORE_FONTS[0], // Libron Regular
-            crate::theme::MORE_FONTS[2], // Libron Bold
+            crate::theme::FONTS[0].data, // iA Writer Quattro S Regular
+            crate::theme::FONTS[4].data, // iA Writer Duo S Bold
         ];
         [
             (fontdb::Weight::NORMAL, bundled[0]),

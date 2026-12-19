@@ -3,7 +3,6 @@
 
 use std::sync::Arc;
 
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Bounds, Context, FocusHandle, FontWeight, Global, Image,
     ImageFormat, InteractiveElement as _, IntoElement, KeyBinding, ParentElement as _, Render,
@@ -159,7 +158,7 @@ fn credits(theme: &Theme) -> impl IntoElement {
              under the SIL Open Font License 1.1.",
         ))
         .child(credit(
-            "Markdown by pulldown-cmark, math by MathJax, diagrams by merman.",
+            "Markdown by pulldown-cmark, math by MathJax, charts by Vega.",
         ))
         .child(div().pt(px(6.)).child("© 2026 Niklas Heer · MIT License"))
 }
@@ -167,8 +166,6 @@ fn credits(theme: &Theme) -> impl IntoElement {
 impl Render for AboutView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::for_appearance(crate::settings::effective_appearance(window, cx));
-        let hover = theme.rule;
-        let updates = crate::updates::available(cx);
         div()
             .id("about")
             .key_context(CONTEXT)
@@ -227,26 +224,6 @@ impl Render for AboutView {
                     .child("A calm, native Markdown editor."),
             )
             .child(links(&theme))
-            // Builds that cannot update themselves have Release Notes.
-            .when(updates, |d| {
-                d.child(
-                    div()
-                        .id("about-updates")
-                        .test_support()
-                        .mt(px(14.))
-                        .px(px(14.))
-                        .py(px(5.))
-                        .rounded(px(6.))
-                        .border_1()
-                        .border_color(theme.rule)
-                        .cursor_pointer()
-                        .hover(move |style| style.bg(hover))
-                        .child("Check for Updates…")
-                        .on_click(|_, window, cx| {
-                            window.dispatch_action(Box::new(crate::updates::CheckForUpdates), cx);
-                        }),
-                )
-            })
             .child(div().flex_1())
             .child(credits(&theme))
     }

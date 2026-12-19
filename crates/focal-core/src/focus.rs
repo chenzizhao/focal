@@ -92,7 +92,7 @@ mod tests {
         - [ ] Freeze\n\
         - [x] Stage\n\
         \n\
-        ```mermaid\n\
+        ```vega-lite\n\
         flowchart LR\n\
         Freeze --> Staging --> Release\n\
         ```\n\

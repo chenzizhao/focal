@@ -224,22 +224,6 @@ impl Theme {
     }
 }
 
-/// Typefaces Focal carries besides iA Writer's, under the SIL Open Font
-/// License (`assets/fonts`): Commit Mono, `JetBrains` Mono and Libron. Loaded
-/// at launch, not exported.
-pub const MORE_FONTS: [&[u8]; 10] = [
-    include_bytes!("../../../assets/fonts/Libron-Regular.ttf"),
-    include_bytes!("../../../assets/fonts/Libron-Italic.ttf"),
-    include_bytes!("../../../assets/fonts/Libron-Bold.ttf"),
-    include_bytes!("../../../assets/fonts/Libron-BoldItalic.ttf"),
-    include_bytes!("../../../assets/fonts/CommitMono-400-Regular.ttf"),
-    include_bytes!("../../../assets/fonts/CommitMono-700-Regular.ttf"),
-    include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf"),
-    include_bytes!("../../../assets/fonts/JetBrainsMono-Italic.ttf"),
-    include_bytes!("../../../assets/fonts/JetBrainsMono-Bold.ttf"),
-    include_bytes!("../../../assets/fonts/JetBrainsMono-BoldItalic.ttf"),
-];
-
 /// A typeface file Focal carries.
 pub struct Font {
     pub file: &'static str,
