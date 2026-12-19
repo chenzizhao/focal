@@ -1567,16 +1567,6 @@ fn apply_inline_extras(
                 });
             }
         }
-        for (shortcode, emoji) in emoji_shortcodes(source) {
-            let shortcode = range.start + shortcode.start..range.start + shortcode.end;
-            if !covered(styles, shortcode.start) {
-                markers.push(Marker {
-                    range: shortcode.clone(),
-                    reveal: Reveal::Touching(shortcode),
-                    replacement: Some(Replacement::Plain(emoji.to_owned())),
-                });
-            }
-        }
         if content.starts_with("*[") && content.contains("]:") {
             styles.push(StyleSpan {
                 range: range.start + (source.len() - content.len())..range.end,
@@ -1645,39 +1635,6 @@ pub(crate) fn tags(line: &str) -> Vec<Range<usize>> {
         let tag = &line[at + 1..at + 1 + name];
         if !tag.is_empty() && !tag.chars().all(|c| c.is_ascii_digit()) {
             found.push(at..at + 1 + name);
-        }
-    }
-    found
-}
-
-/// Emoji shortcodes `:name:` (GitHub, GitLab, Slack) with their emoji; not
-/// times such as `10:30:00` or paths such as `std::io`.
-pub(crate) fn emoji_shortcodes(line: &str) -> Vec<(Range<usize>, &'static str)> {
-    let bytes = line.as_bytes();
-    let mut found = Vec::new();
-    let mut at = 0;
-    while let Some(open) = line[at..].find(':').map(|ix| ix + at) {
-        at = open + 1;
-        if open > 0 && (bytes[open - 1].is_ascii_alphanumeric() || bytes[open - 1] == b':') {
-            continue;
-        }
-        let name_len = line[open + 1..]
-            .bytes()
-            .take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'+' | b'-'))
-            .count();
-        let close = open + 1 + name_len;
-        if name_len == 0 || bytes.get(close) != Some(&b':') {
-            continue;
-        }
-        if bytes
-            .get(close + 1)
-            .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b':')
-        {
-            continue;
-        }
-        if let Some(emoji) = emojis::get_by_shortcode(&line[open + 1..close]) {
-            found.push((open..close + 1, emoji.as_str()));
-            at = close + 1;
         }
     }
     found
@@ -2290,22 +2247,6 @@ mod tests {
             styled(text, &analyze(text), InlineStyle::TAG),
             ["#tag", "#tag/sub-two"]
         );
-    }
-
-    #[test]
-    fn emoji_shortcodes_read_as_emoji() {
-        let text = "Done :tada: at 10:30:00 in std::io :not_an_emoji:";
-        let analysis = analyze(text);
-        let emoji: Vec<(&str, String)> = analysis
-            .markers
-            .iter()
-            .filter_map(|m| {
-                m.replacement
-                    .as_ref()
-                    .map(|r| (&text[m.range.clone()], r.text()))
-            })
-            .collect();
-        assert_eq!(emoji, [(":tada:", "🎉".to_owned())]);
     }
 
     #[test]

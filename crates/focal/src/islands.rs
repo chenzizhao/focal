@@ -1076,7 +1076,7 @@ mod tests {
     #[test]
     fn a_diagram_reserves_the_size_it_was_last_drawn_at() {
         let column = 720.;
-        let key = source_key(DiagramLanguage::Mermaid, "A-->B");
+        let key = source_key(DiagramLanguage::VegaLite, "A-->B");
         let mut sizes = std::collections::HashMap::new();
         assert_eq!(
             reserved(sizes.get(&key).copied(), column),
@@ -1089,7 +1089,7 @@ mod tests {
             (400., 300.),
             "a redrawn diagram reserves its last size"
         );
-        let other = source_key(DiagramLanguage::Mermaid, "A-->C");
+        let other = source_key(DiagramLanguage::VegaLite, "A-->C");
         assert_eq!(
             reserved(sizes.get(&other).copied(), column),
             (720., 160.),
@@ -1099,10 +1099,10 @@ mod tests {
 
     #[test]
     fn a_diagram_source_is_keyed_by_its_language_and_text() {
-        let mermaid = source_key(DiagramLanguage::Mermaid, "A-->B");
-        assert_eq!(mermaid, source_key(DiagramLanguage::Mermaid, "A-->B"));
-        assert_ne!(mermaid, source_key(DiagramLanguage::Mermaid, "A-->C"));
-        assert_ne!(mermaid, source_key(DiagramLanguage::Graphviz, "A-->B"));
+        let vega_lite = source_key(DiagramLanguage::VegaLite, "A-->B");
+        assert_eq!(vega_lite, source_key(DiagramLanguage::VegaLite, "A-->B"));
+        assert_ne!(vega_lite, source_key(DiagramLanguage::VegaLite, "A-->C"));
+        assert_ne!(vega_lite, source_key(DiagramLanguage::Vega, "A-->B"));
     }
 
     #[test]

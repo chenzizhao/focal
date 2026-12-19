@@ -94,33 +94,6 @@ pub enum Appearance {
     Dark,
 }
 
-/// How keys edit: as in other Mac apps, or with Vim's or Helix's modes.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Keyboard {
-    #[default]
-    Standard,
-    Vim,
-    Helix,
-}
-
-impl Keyboard {
-    pub const ALL: [Self; 3] = [Self::Standard, Self::Vim, Self::Helix];
-
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Standard => "Standard",
-            Self::Vim => "Vim",
-            Self::Helix => "Helix",
-        }
-    }
-}
-
-/// Chooses how keys edit.
-#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
-#[action(namespace = focal, no_json)]
-pub struct SetKeyboard(pub Keyboard);
-
 /// What focus mode keeps bright.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -141,34 +114,28 @@ pub enum ProseFont {
     Duo,
     Mono,
     Charter,
-    Libron,
     Georgia,
     Palatino,
     Avenir,
     Helvetica,
     System,
     Menlo,
-    CommitMono,
-    JetBrainsMono,
     /// An installed family, by name.
     Custom(String),
 }
 
 impl ProseFont {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 10] = [
         Self::Quattro,
         Self::Duo,
         Self::Mono,
         Self::Charter,
-        Self::Libron,
         Self::Georgia,
         Self::Palatino,
         Self::Avenir,
         Self::Helvetica,
         Self::System,
         Self::Menlo,
-        Self::CommitMono,
-        Self::JetBrainsMono,
     ];
 
     /// The name people know the typeface by.
@@ -178,7 +145,6 @@ impl ProseFont {
             Self::Duo => "Duo",
             Self::Mono => "Mono",
             Self::Charter => "Charter",
-            Self::Libron => "Libron",
             Self::Georgia => "Georgia",
             Self::Palatino => "Palatino",
             Self::Avenir => "Avenir Next",
@@ -188,8 +154,6 @@ impl ProseFont {
             #[cfg(not(target_os = "macos"))]
             Self::System => "System Sans",
             Self::Menlo => "Menlo",
-            Self::CommitMono => "Commit Mono",
-            Self::JetBrainsMono => "JetBrains Mono",
             Self::Custom(family) => family,
         }
     }
@@ -205,7 +169,6 @@ impl ProseFont {
             Self::System => ".SystemUIFont".into(),
             #[cfg(not(target_os = "macos"))]
             Self::System => "sans-serif".into(),
-            Self::CommitMono => "CommitMono".into(),
             Self::Custom(family) => family.clone().into(),
             other => SharedString::new(other.name()),
         }
@@ -218,8 +181,6 @@ impl ProseFont {
 pub enum CodeFont {
     #[default]
     IaMono,
-    CommitMono,
-    JetBrainsMono,
     Menlo,
     Monaco,
     PtMono,
@@ -228,20 +189,11 @@ pub enum CodeFont {
 }
 
 impl CodeFont {
-    pub const ALL: [Self; 6] = [
-        Self::IaMono,
-        Self::CommitMono,
-        Self::JetBrainsMono,
-        Self::Menlo,
-        Self::Monaco,
-        Self::PtMono,
-    ];
+    pub const ALL: [Self; 4] = [Self::IaMono, Self::Menlo, Self::Monaco, Self::PtMono];
 
     pub fn name(&self) -> &str {
         match self {
             Self::IaMono => "iA Writer Mono",
-            Self::CommitMono => "Commit Mono",
-            Self::JetBrainsMono => "JetBrains Mono",
             Self::Menlo => "Menlo",
             Self::Monaco => "Monaco",
             Self::PtMono => "PT Mono",
@@ -252,7 +204,6 @@ impl CodeFont {
     pub fn family(&self) -> SharedString {
         match self {
             Self::IaMono => crate::theme::MONO_FONT.into(),
-            Self::CommitMono => "CommitMono".into(),
             Self::Custom(family) => family.clone().into(),
             other => SharedString::new(other.name()),
         }
@@ -328,15 +279,11 @@ pub struct Settings {
     pub code_font: CodeFont,
     pub text_size: TextSize,
     pub column_width: ColumnWidth,
-    /// Let a release build look for updates by itself.
-    pub check_updates: bool,
     /// Underline what Apple's grammar checker has a suggestion for.
     pub check_grammar: bool,
     /// Correct a misspelled word when it is finished, if macOS's own
     /// "Correct spelling automatically" is on too.
     pub correct_spelling: bool,
-    /// Focal's own keys, or Vim's or Helix's modal editing.
-    pub keyboard: Keyboard,
     /// Where pasted and dropped images are saved, beside the document.
     pub images_folder: String,
     /// The parts of speech colored, after iA Writer; none by default.
@@ -380,10 +327,8 @@ impl Default for Settings {
             code_font: CodeFont::default(),
             text_size: TextSize::default(),
             column_width: ColumnWidth::default(),
-            check_updates: true,
             check_grammar: true,
             correct_spelling: true,
-            keyboard: Keyboard::Standard,
             images_folder: "assets".to_owned(),
             syntax_highlight: Vec::new(),
             style_check: false,
@@ -481,17 +426,12 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("secondary-2", ShowPane(1), context),
         KeyBinding::new("secondary-3", ShowPane(2), context),
         KeyBinding::new("secondary-4", ShowPane(3), context),
-        KeyBinding::new("secondary-5", ShowPane(4), context),
         KeyBinding::new("secondary-shift-]", NextPane, context),
         KeyBinding::new("secondary-shift-[", PreviousPane, context),
         KeyBinding::new("ctrl-tab", NextPane, context),
         KeyBinding::new("ctrl-shift-tab", PreviousPane, context),
     ]);
     cx.on_action(|_: &OpenSettings, cx| open_window(cx));
-    cx.on_action(|action: &SetKeyboard, cx| {
-        let keyboard = action.0;
-        update(cx, |s| s.keyboard = keyboard);
-    });
     cx.on_action(|_: &ToggleStyleCheck, cx| update(cx, |s| s.style_check = !s.style_check));
     cx.on_action(|action: &ToggleSyntaxPart, cx| {
         let part = action.0;
@@ -596,25 +536,17 @@ pub enum Pane {
     Text,
     Writing,
     Focus,
-    Diagrams,
     General,
 }
 
 impl Pane {
-    pub const ALL: [Self; 5] = [
-        Self::Text,
-        Self::Writing,
-        Self::Focus,
-        Self::Diagrams,
-        Self::General,
-    ];
+    pub const ALL: [Self; 4] = [Self::Text, Self::Writing, Self::Focus, Self::General];
 
     pub const fn title(self) -> &'static str {
         match self {
             Self::Text => "Text",
             Self::Writing => "Writing",
             Self::Focus => "Focus",
-            Self::Diagrams => "Diagrams",
             Self::General => "General",
         }
     }
@@ -625,7 +557,6 @@ impl Pane {
             Self::Text => Icon::Type,
             Self::Writing => Icon::PenLine,
             Self::Focus => Icon::Focus,
-            Self::Diagrams => Icon::Shapes,
             Self::General => Icon::Settings,
         }
     }
@@ -640,9 +571,6 @@ pub struct SettingsView {
     /// The list of installed typefaces "Other…" opens.
     picker: Option<(gpui_kit::Entity<Switcher>, gpui_kit::Subscription)>,
     pane: Pane,
-    /// The diagram tools found when the window opened; looking them up
-    /// reads the disk, so not on every frame.
-    tools: Vec<crate::diagram::Tool>,
 }
 
 impl SettingsView {
@@ -658,7 +586,6 @@ impl SettingsView {
             focus,
             picker: None,
             pane: Pane::Text,
-            tools: crate::diagram::tools(),
         }
     }
 
@@ -783,7 +710,6 @@ impl SettingsView {
             Pane::Text => text_pane(settings, theme).into_any_element(),
             Pane::Writing => writing_pane(settings, theme).into_any_element(),
             Pane::Focus => focus_pane(settings, theme).into_any_element(),
-            Pane::Diagrams => diagrams_pane(&self.tools, theme).into_any_element(),
             Pane::General => general_pane(settings, theme, cx).into_any_element(),
         }
     }
@@ -1235,27 +1161,6 @@ fn text_pane(settings: &Settings, theme: &Colors) -> impl IntoElement {
         ))
 }
 
-/// What the chosen editing keys are like.
-pub(crate) const fn keyboard_hint(keyboard: Keyboard) -> &'static str {
-    match keyboard {
-        Keyboard::Standard => {
-            if cfg!(target_os = "macos") {
-                "The keys of every Mac app. Vim and Helix add modal editing."
-            } else {
-                "Standard desktop shortcuts. Vim and Helix add modal editing."
-            }
-        }
-        Keyboard::Vim => {
-            "Vim's normal, insert and visual modes: operators, motions, text objects and \
-             :w. Esc returns to normal mode."
-        }
-        Keyboard::Helix => {
-            "Helix's selection first: w selects a word, x a line, then d, c or y act \
-             on it. v extends; Esc returns to normal mode."
-        }
-    }
-}
-
 #[allow(clippy::too_many_lines)]
 fn writing_pane(settings: &Settings, theme: &Colors) -> impl IntoElement {
     let correction_hint: SharedString = if crate::spell::system_corrects_spelling() {
@@ -1269,26 +1174,6 @@ fn writing_pane(settings: &Settings, theme: &Colors) -> impl IntoElement {
         .flex()
         .flex_col()
         .gap(px(18.))
-        .child(group(
-            "Keyboard",
-            theme,
-            [row(
-                "Editing keys",
-                Some(keyboard_hint(settings.keyboard).into()),
-                segmented(
-                    "keyboard",
-                    &[
-                        (Keyboard::Standard, "Standard"),
-                        (Keyboard::Vim, "Vim"),
-                        (Keyboard::Helix, "Helix"),
-                    ],
-                    settings.keyboard,
-                    |s, v| s.keyboard = v,
-                    theme,
-                ),
-                theme,
-            )],
-        ))
         .child(group(
             "Spelling and grammar",
             theme,
@@ -1423,64 +1308,7 @@ fn focus_pane(settings: &Settings, theme: &Colors) -> impl IntoElement {
     ))
 }
 
-fn diagrams_pane(tools: &[crate::diagram::Tool], theme: &Colors) -> impl IntoElement {
-    let rows = tools.iter().map(|tool| {
-        let status = div()
-            .id(SharedString::from(format!("diagram-tool-{}", tool.command)))
-            .px(px(8.))
-            .py(px(2.))
-            .rounded(px(10.))
-            .text_size(px(12.))
-            .map(|d| {
-                if tool.installed {
-                    d.bg(theme.alert(focal_core::analysis::Alert::Tip).opacity(0.15))
-                        .text_color(theme.alert(focal_core::analysis::Alert::Tip))
-                        .child("Installed")
-                } else {
-                    d.font_family(MONO_FONT)
-                        .bg(theme.background)
-                        .border_1()
-                        .border_color(theme.rule)
-                        .text_color(theme.marker)
-                        .child(tool.install)
-                }
-            });
-        row(
-            div().font_family(MONO_FONT).child(tool.command),
-            Some(tool.draws.into()),
-            status,
-            theme,
-        )
-    });
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(18.))
-        .child(group("Optional diagram tools", theme, rows))
-        .child(
-            div()
-                .px(px(4.))
-                .text_size(px(12.))
-                .text_color(theme.marker)
-                .child(
-                    "Mermaid, Graphviz, Vega, maps and the rest are drawn by Focal itself. \
-                     These tools add what it cannot draw alone; restart Focal after installing one.",
-                ),
-        )
-}
-
-fn general_pane(settings: &Settings, theme: &Colors, cx: &App) -> impl IntoElement {
-    let (updates_hint, check_label): (SharedString, _) = if crate::updates::available(cx) {
-        (
-            "Focal asks before it downloads anything.".into(),
-            "Check Now",
-        )
-    } else {
-        (
-            "This build of Focal does not update itself.".into(),
-            "Releases…",
-        )
-    };
+fn general_pane(_settings: &Settings, theme: &Colors, _cx: &App) -> impl IntoElement {
     let (command_hint, command_button): (SharedString, AnyElement) =
         match crate::cli_install::command_path() {
             Some(path) if !crate::cli_install::is_own_link(&path) => (
@@ -1510,41 +1338,6 @@ fn general_pane(settings: &Settings, theme: &Colors, cx: &App) -> impl IntoEleme
         .flex()
         .flex_col()
         .gap(px(18.))
-        .child(group(
-            "Updates",
-            theme,
-            [row(
-                "Check for updates automatically",
-                Some(updates_hint),
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .child(push_button(
-                        "check-now",
-                        check_label,
-                        theme,
-                        |window, cx| {
-                            let action: Box<dyn gpui_kit::Action> = if crate::updates::available(cx)
-                            {
-                                Box::new(crate::updates::CheckForUpdates)
-                            } else {
-                                Box::new(crate::updates::OpenReleases)
-                            };
-                            window.dispatch_action(action, cx);
-                        },
-                    ))
-                    .child(toggle(
-                        "check-updates",
-                        settings.check_updates,
-                        |s, v| {
-                            s.check_updates = v;
-                        },
-                        theme,
-                    )),
-                theme,
-            )],
-        ))
         .when(cfg!(target_os = "macos"), |d| {
             d.child(group(
                 "Command line",
@@ -1638,13 +1431,11 @@ mod tests {
             focus_unit: FocusUnit::Sentence,
             typewriter: false,
             prose_font: ProseFont::Custom("MonoLisa".to_owned()),
-            code_font: CodeFont::JetBrainsMono,
+            code_font: CodeFont::Menlo,
             text_size: TextSize::Large,
             column_width: ColumnWidth::Wide,
-            check_updates: false,
             check_grammar: false,
             correct_spelling: false,
-            keyboard: Keyboard::Helix,
             images_folder: "img".to_owned(),
             syntax_highlight: vec![crate::style::Part::Verb],
             style_check: true,
@@ -1676,17 +1467,6 @@ mod tests {
         assert_eq!(TextSize::Medium.step(true), TextSize::Large);
         assert_eq!(TextSize::Huge.step(true), TextSize::Huge);
         assert_eq!(TextSize::Small.step(false), TextSize::Small);
-    }
-
-    #[test]
-    fn updates_are_checked_unless_turned_off() {
-        assert!(Settings::default().check_updates);
-        let path = temp("updates");
-        std::fs::write(&path, r#"{"focus_unit": "sentence"}"#).unwrap();
-        assert!(
-            Settings::load_from(&path).check_updates,
-            "older files keep checking"
-        );
     }
 
     #[test]

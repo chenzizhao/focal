@@ -16,11 +16,9 @@ mod folder;
 mod git;
 mod goals;
 mod grid;
-mod highlight;
 mod icons;
 mod instance;
 mod islands;
-mod maps;
 mod math;
 mod menus;
 mod platform;
@@ -29,15 +27,14 @@ mod print;
 mod recent;
 mod settings;
 mod spell;
-mod stl;
 mod style;
 mod switcher;
 mod table_view;
 mod theme;
+#[cfg(not(target_os = "macos"))]
 mod tools;
 #[cfg(test)]
 mod ui_tests;
-mod updates;
 mod vega;
 mod viewer;
 mod welcome;
@@ -239,7 +236,6 @@ fn run_app(launch: Launch) {
         about::init(cx);
         windows::init(cx);
         cli_install::init(cx);
-        updates::init(cx);
         recent::init(cx);
         drafts::init(cx);
         fold_memory::init(cx);
@@ -331,7 +327,6 @@ fn load_fonts(cx: &App) {
     let fonts: Vec<Cow<'static, [u8]>> = theme::FONTS
         .iter()
         .map(|font| Cow::Borrowed(font.data))
-        .chain(theme::MORE_FONTS.iter().map(|data| Cow::Borrowed(*data)))
         .collect();
     if let Err(error) = cx.text_system().add_fonts(fonts) {
         eprintln!("focal: could not load the bundled fonts: {error:#}");

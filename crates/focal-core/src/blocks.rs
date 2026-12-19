@@ -160,38 +160,15 @@ pub fn math_blocks(analysis: &Analysis, text: &str) -> Vec<MathBlock> {
 /// A language that fenced code blocks draw diagrams in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DiagramLanguage {
-    Mermaid,
-    Graphviz,
-    Svgbob,
-    Pikchr,
-    WaveDrom,
-    PlantUml,
-    D2,
-    GeoJson,
-    TopoJson,
-    /// A 3D model in ASCII STL.
-    Stl,
     Vega,
     VegaLite,
 }
 
 impl DiagramLanguage {
-    /// The language a code block's info string names, by its first word,
-    /// with the aliases in use (`dot` and `gv` for Graphviz, `bob` for
-    /// Svgbob, `puml` for PlantUML).
+    /// The language a code block's info string names, by its first word.
     pub fn from_info(info: &str) -> Option<Self> {
         let word = info.split_whitespace().next()?.to_ascii_lowercase();
         Some(match word.as_str() {
-            "mermaid" => Self::Mermaid,
-            "dot" | "graphviz" | "gv" => Self::Graphviz,
-            "svgbob" | "bob" => Self::Svgbob,
-            "pikchr" => Self::Pikchr,
-            "wavedrom" => Self::WaveDrom,
-            "plantuml" | "puml" => Self::PlantUml,
-            "d2" => Self::D2,
-            "geojson" => Self::GeoJson,
-            "topojson" => Self::TopoJson,
-            "stl" => Self::Stl,
             "vega" => Self::Vega,
             "vega-lite" | "vegalite" => Self::VegaLite,
             _ => return None,
@@ -200,16 +177,6 @@ impl DiagramLanguage {
 
     pub const fn name(self) -> &'static str {
         match self {
-            Self::Mermaid => "Mermaid",
-            Self::Graphviz => "Graphviz",
-            Self::Svgbob => "Svgbob",
-            Self::Pikchr => "Pikchr",
-            Self::WaveDrom => "WaveDrom",
-            Self::PlantUml => "PlantUML",
-            Self::D2 => "D2",
-            Self::GeoJson => "GeoJSON",
-            Self::TopoJson => "TopoJSON",
-            Self::Stl => "STL",
             Self::Vega => "Vega",
             Self::VegaLite => "Vega-Lite",
         }
@@ -511,21 +478,22 @@ mod tests {
     }
 
     #[test]
-    fn mermaid_code_blocks_are_diagrams() {
-        let text = "```mermaid\nflowchart TD\n  A --> B\n```\n\n```rust\nfn x() {}\n```\n\n```Mermaid\npie\n";
+    fn vega_code_blocks_are_diagrams() {
+        let text =
+            "```vega-lite\n{\"mark\":\"bar\"}\n```\n\n```rust\nfn x() {}\n```\n\n```Vega\n{}\n";
         let blocks = diagram_blocks(&analyze(text), text);
         assert_eq!(
             blocks,
             [
                 DiagramBlock {
-                    lines: 0..4,
-                    language: DiagramLanguage::Mermaid,
-                    source: "flowchart TD\n  A --> B".into()
+                    lines: 0..3,
+                    language: DiagramLanguage::VegaLite,
+                    source: "{\"mark\":\"bar\"}".into()
                 },
                 DiagramBlock {
-                    lines: 9..11,
-                    language: DiagramLanguage::Mermaid,
-                    source: "pie".into()
+                    lines: 8..10,
+                    language: DiagramLanguage::Vega,
+                    source: "{}".into()
                 },
             ]
         );
@@ -588,17 +556,6 @@ mod tests {
     #[test]
     fn diagram_languages_and_their_aliases() {
         for (info, language) in [
-            ("mermaid", DiagramLanguage::Mermaid),
-            ("dot", DiagramLanguage::Graphviz),
-            ("Graphviz", DiagramLanguage::Graphviz),
-            ("bob", DiagramLanguage::Svgbob),
-            ("pikchr", DiagramLanguage::Pikchr),
-            ("wavedrom", DiagramLanguage::WaveDrom),
-            ("puml", DiagramLanguage::PlantUml),
-            ("d2 title=x", DiagramLanguage::D2),
-            ("geojson", DiagramLanguage::GeoJson),
-            ("topojson", DiagramLanguage::TopoJson),
-            ("stl", DiagramLanguage::Stl),
             ("vega", DiagramLanguage::Vega),
             ("vega-lite", DiagramLanguage::VegaLite),
         ] {
@@ -609,11 +566,11 @@ mod tests {
 
     #[test]
     fn diagram_blocks_carry_their_language() {
-        let text = "```dot\ndigraph { a -> b }\n```\n\n```rust\nfn main() {}\n```\n";
+        let text = "```vega\n{\"mark\":\"bar\"}\n```\n\n```rust\nfn main() {}\n```\n";
         let blocks = diagram_blocks(&analyze(text), text);
         assert_eq!(blocks.len(), 1);
-        assert_eq!(blocks[0].language, DiagramLanguage::Graphviz);
-        assert_eq!(blocks[0].source, "digraph { a -> b }");
+        assert_eq!(blocks[0].language, DiagramLanguage::Vega);
+        assert_eq!(blocks[0].source, "{\"mark\":\"bar\"}");
     }
 
     #[test]

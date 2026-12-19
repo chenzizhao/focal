@@ -24,9 +24,12 @@ pub fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// Focal's own shortcuts, for the standard keys.
+type Hint = (&'static str, &'static str);
+type Group = (&'static str, &'static [Hint]);
+
+/// Focal's own shortcuts.
 #[cfg(target_os = "macos")]
-const STANDARD: &[focal_core::keys::Group] = &[
+const STANDARD: &[Group] = &[
     (
         "Writing",
         &[
@@ -76,9 +79,9 @@ const STANDARD: &[focal_core::keys::Group] = &[
     ),
 ];
 
-/// Focal's own shortcuts, for the standard keys on Linux.
+/// Focal's own shortcuts on Linux.
 #[cfg(not(target_os = "macos"))]
-const STANDARD: &[focal_core::keys::Group] = &[
+const STANDARD: &[Group] = &[
     (
         "Writing",
         &[
@@ -150,11 +153,7 @@ impl Workspace {
         cx: &Context<Self>,
     ) -> Option<AnyElement> {
         let focus: &FocusHandle = self.key_reference.as_ref()?;
-        let (title, groups) = self
-            .editor
-            .read(cx)
-            .key_reference()
-            .unwrap_or_else(|| ("Keyboard shortcuts", STANDARD.to_vec()));
+        let (title, groups) = ("Keyboard shortcuts", STANDARD.to_vec());
         Some(
             div()
                 .id("key-reference")
@@ -233,7 +232,7 @@ impl Workspace {
 }
 
 /// A titled group of keys in the reference.
-fn reference_group((name, hints): focal_core::keys::Group, theme: &Theme) -> impl IntoElement {
+fn reference_group((name, hints): Group, theme: &Theme) -> impl IntoElement {
     div()
         .w(px(300.))
         .flex()

@@ -996,9 +996,9 @@ fn focus_mode_dims_tables_outside_the_caret_paragraph(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn focus_mode_dims_diagrams_outside_the_caret_paragraph(cx: &mut TestAppContext) {
-    let text = "# Plan\n\nWe ship.\n\n- [ ] Freeze\n\n```mermaid\nflowchart LR\n  Freeze --> Staging --> Release\n```\n";
+    let text = "# Plan\n\nWe ship.\n\n- [ ] Freeze\n\n```vega-lite\n{\"mark\":\"bar\"}\n```\n";
     let (window, editor) = open_editor(cx, text);
-    let diagram = 6..10;
+    let diagram = 6..9;
     editor.update(cx, |e, cx| e.move_to(text.find("ship").unwrap(), cx));
     act(cx, window, |window, _| {
         assert!(window.try_find(("diagram-island", 6usize)).is_some());
@@ -1010,7 +1010,7 @@ fn focus_mode_dims_diagrams_outside_the_caret_paragraph(cx: &mut TestAppContext)
     editor.read_with(cx, |e, _| {
         assert!(e.block_dimmed(&diagram), "faded with the text");
     });
-    editor.update(cx, |e, cx| e.move_to(text.find("Staging").unwrap(), cx));
+    editor.update(cx, |e, cx| e.move_to(text.find("bar").unwrap(), cx));
     act(cx, window, |window, _| {
         assert!(window.try_find(("diagram-preview", 6usize)).is_some());
     });
@@ -1102,16 +1102,6 @@ fn requests_open_a_window_per_file_and_reuse_open_ones(cx: &mut TestAppContext) 
         3,
         "a folder opens its own window"
     );
-}
-
-#[gpui_kit::test]
-fn without_a_bundle_there_is_no_updater(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        cx.set_global(Settings::default());
-        crate::updates::init(cx);
-        assert!(!crate::updates::available(cx));
-        assert_eq!(crate::menus::update_item(cx).0, "Focal Releases…");
-    });
 }
 
 /// A folder whose newest file, `notes.md`, holds `text`, next to `other.md`.
@@ -1426,12 +1416,12 @@ fn display_math_is_an_island_with_a_preview_while_editing(cx: &mut TestAppContex
 }
 
 #[gpui_kit::test]
-fn a_mermaid_block_is_a_diagram_with_a_preview_while_editing(cx: &mut TestAppContext) {
-    let (window, editor) = open_editor(cx, "Intro\n\n```mermaid\nflowchart TD\n  A --> B\n```\n");
+fn a_vega_block_is_a_diagram_with_a_preview_while_editing(cx: &mut TestAppContext) {
+    let (window, editor) = open_editor(cx, "Intro\n\n```vega-lite\n{\"mark\":\"bar\"}\n```\n");
     act(cx, window, |window, _| {
         assert!(window.try_find(("diagram-island", 2usize)).is_some());
     });
-    editor.update(cx, |e, cx| e.move_to(20, cx));
+    editor.update(cx, |e, cx| e.move_to(22, cx));
     act(cx, window, |window, _| {
         assert!(
             window.try_find(("diagram-island", 2usize)).is_none(),
@@ -1868,11 +1858,11 @@ fn a_table_of_contents_lists_the_headings_and_jumps(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn graphviz_svgbob_and_pikchr_blocks_are_diagrams(cx: &mut TestAppContext) {
-    let text = "Intro\n\n```dot\ndigraph { a -> b }\n```\n\n```bob\n+--+\n|a |\n+--+\n```\n\n```pikchr\nbox \"x\"\n```\n";
+fn vega_blocks_are_diagrams(cx: &mut TestAppContext) {
+    let text = "Intro\n\n```vega\n{}\n```\n\n```vega-lite\n{\"mark\":\"bar\"}\n```\n";
     let (window, _) = open_editor(cx, text);
     act(cx, window, |window, _| {
-        for line in [2usize, 6, 12] {
+        for line in [2usize, 6] {
             assert!(
                 window.try_find(("diagram-island", line)).is_some(),
                 "line {line}"
@@ -2151,7 +2141,6 @@ fn open_settings(
         gpui_kit::init(cx);
         crate::settings::init(cx);
         cx.set_global(Settings::default());
-        crate::updates::init(cx);
         gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| crate::settings::SettingsView::new(window, cx))
         })
@@ -2168,7 +2157,7 @@ fn settings_switch_panes_from_the_toolbar_and_the_keys(cx: &mut TestAppContext) 
     });
     act(cx, window, |window, cx| window.click("pane-Focus", cx));
     view.read_with(cx, |view, _| assert_eq!(view.pane(), Pane::Focus));
-    act(cx, window, |window, cx| window.press("secondary-5", cx));
+    act(cx, window, |window, cx| window.press("secondary-4", cx));
     view.read_with(cx, |view, _| assert_eq!(view.pane(), Pane::General));
     act(cx, window, |window, cx| window.press("ctrl-tab", cx));
     view.read_with(cx, |view, _| assert_eq!(view.pane(), Pane::Text, "wraps"));
@@ -2195,7 +2184,6 @@ fn the_about_window_names_the_version_and_closes_with_escape(cx: &mut TestAppCon
         gpui_kit::init(cx);
         crate::about::init(cx);
         cx.set_global(Settings::default());
-        crate::updates::init(cx);
         gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| crate::about::AboutView::new(window, cx))
         })
@@ -2212,168 +2200,6 @@ fn the_about_window_names_the_version_and_closes_with_escape(cx: &mut TestAppCon
     assert!(crate::about::version_line().contains(env!("CARGO_PKG_VERSION")));
     act(cx, window, |window, cx| window.press("escape", cx));
     assert!(cx.update_window(window, |_, _, _| ()).is_err(), "closed");
-}
-
-/// An editor with Vim mode on, in normal mode.
-fn open_vim(cx: &mut TestAppContext, text: &str) -> (AnyWindowHandle, Entity<Editor>) {
-    let (window, editor) = open_editor(cx, text);
-    set_settings(cx, |s| s.keyboard = crate::settings::Keyboard::Vim);
-    act(cx, window, |_, _| {});
-    (window, editor)
-}
-
-fn vim_status(window: &mut Window) -> bool {
-    window.try_find("modal-status").is_some()
-}
-
-/// The mode the pill in the bottom corner names.
-fn mode_pill(window: &mut Window) -> String {
-    window
-        .find("modal-mode")
-        .label()
-        .unwrap_or_default()
-        .to_owned()
-}
-
-#[gpui_kit::test]
-fn vim_normal_mode_moves_and_edits_without_typing(cx: &mut TestAppContext) {
-    let (window, editor) = open_vim(cx, "one two three");
-    editor.update(cx, |editor, cx| editor.move_to(0, cx));
-    act(cx, window, |window, cx| window.input("w", cx));
-    editor.read_with(cx, |editor, _| {
-        assert_eq!(editor.text(), "one two three", "no text typed");
-        assert_eq!(editor.selection(), 4..4);
-    });
-    act(cx, window, |window, cx| window.input("dw", cx));
-    editor.read_with(cx, |editor, _| assert_eq!(editor.text(), "one three"));
-    act(cx, window, |window, cx| window.input("u", cx));
-    editor.read_with(cx, |editor, _| assert_eq!(editor.text(), "one two three"));
-}
-
-#[gpui_kit::test]
-fn vim_insert_mode_types_and_escape_returns(cx: &mut TestAppContext) {
-    let (window, editor) = open_vim(cx, "ab");
-    editor.update(cx, |editor, cx| editor.move_to(0, cx));
-    act(cx, window, |window, cx| window.input("iXY", cx));
-    act(cx, window, |window, _| {
-        assert_eq!(mode_pill(window), "INSERT mode");
-    });
-    act(cx, window, |window, cx| window.press("escape", cx));
-    act(cx, window, |window, cx| window.input("x", cx));
-    editor.read_with(cx, |editor, _| {
-        assert_eq!(
-            editor.text(),
-            "Xab",
-            "Esc stepped back onto Y, x deleted it"
-        );
-    });
-    act(cx, window, |window, _| {
-        assert_eq!(mode_pill(window), "NORMAL mode");
-        assert!(!vim_status(window), "nothing typed");
-        assert!(
-            window.try_find("modal-menu-hint").is_some(),
-            "the key to Focal's menu"
-        );
-    });
-}
-
-#[gpui_kit::test]
-fn vim_searches_on_the_modal_line(cx: &mut TestAppContext) {
-    let (window, editor) = open_vim(cx, "one two\nthree two");
-    editor.update(cx, |editor, cx| editor.move_to(0, cx));
-    act(cx, window, |window, cx| window.input("/two", cx));
-    act(cx, window, |window, _| {
-        assert!(window.try_find("find-bar").is_none(), "no find bar");
-        assert_eq!(
-            window.find("modal-status").label(),
-            Some("/two  1 of 2"),
-            "the query and its matches, in the corner"
-        );
-    });
-    act(cx, window, |window, cx| window.press("enter", cx));
-    editor.read_with(cx, |editor, _| {
-        assert_eq!(editor.text(), "one two\nthree two", "nothing typed");
-        assert_eq!(editor.selection(), 4..4);
-        assert_eq!(editor.find_status(), Some((None, 2)), "matches highlighted");
-    });
-    act(cx, window, |window, cx| window.input("n", cx));
-    editor.read_with(cx, |editor, _| assert_eq!(editor.selection(), 14..14));
-    act(cx, window, |window, cx| window.press("escape", cx));
-    editor.read_with(cx, |editor, _| assert_eq!(editor.find_status(), None));
-}
-
-#[gpui_kit::test]
-fn helix_search_selects_the_match(cx: &mut TestAppContext) {
-    let (window, editor) = open_helix(cx, "one two two");
-    act(cx, window, |window, cx| window.input("/two", cx));
-    act(cx, window, |window, cx| window.press("enter", cx));
-    editor.read_with(cx, |editor, _| assert_eq!(editor.selection(), 4..7));
-    act(cx, window, |window, cx| window.input("n", cx));
-    editor.read_with(cx, |editor, _| assert_eq!(editor.selection(), 8..11));
-}
-
-#[gpui_kit::test]
-fn the_mode_pill_opens_the_key_reference(cx: &mut TestAppContext) {
-    let (window, _) = open_vim(cx, "text");
-    act(cx, window, |window, cx| window.click("modal-mode", cx));
-    act(cx, window, |window, _| {
-        assert!(window.try_find("key-reference").is_some());
-    });
-}
-
-#[gpui_kit::test]
-fn vim_change_and_its_typing_undo_together_and_repeat(cx: &mut TestAppContext) {
-    let (window, editor) = open_vim(cx, "one two three");
-    editor.update(cx, |editor, cx| editor.move_to(0, cx));
-    act(cx, window, |window, cx| window.input("cwnew", cx));
-    act(cx, window, |window, cx| window.press("escape", cx));
-    act(cx, window, |window, cx| window.input("w.", cx));
-    editor.read_with(cx, |editor, _| assert_eq!(editor.text(), "new new three"));
-    act(cx, window, |window, cx| window.input("u", cx));
-    editor.read_with(cx, |editor, _| {
-        assert_eq!(editor.text(), "new two three", "one undo per change");
-    });
-}
-
-#[gpui_kit::test]
-fn vim_o_continues_a_list(cx: &mut TestAppContext) {
-    let (window, editor) = open_vim(cx, "- one");
-    act(cx, window, |window, cx| window.input("otwo", cx));
-    act(cx, window, |window, cx| window.press("escape", cx));
-    editor.read_with(cx, |editor, _| assert_eq!(editor.text(), "- one\n- two"));
-}
-
-#[gpui_kit::test]
-fn vim_leaves_command_keys_to_focal(cx: &mut TestAppContext) {
-    let (window, editor) = open_vim(cx, "word");
-    act(cx, window, |window, cx| {
-        window.press("secondary-a", cx);
-        window.press("secondary-b", cx);
-    });
-    editor.read_with(cx, |editor, _| assert_eq!(editor.text(), "**word**"));
-}
-
-#[gpui_kit::test]
-fn vim_shows_pending_keys_and_the_command_line(cx: &mut TestAppContext) {
-    let (window, editor) = open_vim(cx, "a\nb\nc");
-    act(cx, window, |window, cx| window.input("2d", cx));
-    act(cx, window, |window, _| assert!(vim_status(window)));
-    act(cx, window, |window, cx| window.press("escape", cx));
-    act(cx, window, |window, cx| window.input(":3", cx));
-    act(cx, window, |window, _| assert!(vim_status(window)));
-    act(cx, window, |window, cx| window.press("enter", cx));
-    editor.read_with(cx, |editor, _| {
-        assert_eq!(editor.text(), "a\nb\nc");
-        assert_eq!(editor.selection(), 4..4, ":3 goes to the third line");
-    });
-}
-
-#[gpui_kit::test]
-fn vim_mode_off_types_normally(cx: &mut TestAppContext) {
-    let (window, editor) = open_vim(cx, "");
-    set_settings(cx, |s| s.keyboard = crate::settings::Keyboard::Standard);
-    act(cx, window, |window, cx| window.input("dw", cx));
-    editor.read_with(cx, |editor, _| assert_eq!(editor.text(), "dw"));
 }
 
 #[gpui_kit::test]
@@ -2401,42 +2227,6 @@ fn command_equals_and_minus_step_the_text_size(cx: &mut TestAppContext) {
         window.press("secondary--", cx);
     });
     cx.update(|cx| assert_eq!(cx.global::<Settings>().text_size, TextSize::Small));
-}
-
-/// An editor with Helix mode on, in normal mode.
-fn open_helix(cx: &mut TestAppContext, text: &str) -> (AnyWindowHandle, Entity<Editor>) {
-    let (window, editor) = open_editor(cx, text);
-    set_settings(cx, |s| s.keyboard = crate::settings::Keyboard::Helix);
-    act(cx, window, |_, _| {});
-    editor.update(cx, |editor, cx| editor.move_to(0, cx));
-    (window, editor)
-}
-
-#[gpui_kit::test]
-fn helix_selects_first_then_acts(cx: &mut TestAppContext) {
-    let (window, editor) = open_helix(cx, "one two three");
-    act(cx, window, |window, cx| window.input("w", cx));
-    editor.read_with(cx, |editor, _| {
-        assert_eq!(editor.selection(), 0..4, "w selects the word and its space");
-        assert_eq!(editor.text(), "one two three");
-    });
-    act(cx, window, |window, cx| window.input("d", cx));
-    editor.read_with(cx, |editor, _| assert_eq!(editor.text(), "two three"));
-    act(cx, window, |window, cx| window.input("u", cx));
-    editor.read_with(cx, |editor, _| assert_eq!(editor.text(), "one two three"));
-}
-
-#[gpui_kit::test]
-fn helix_x_selects_lines_and_c_changes_them(cx: &mut TestAppContext) {
-    let (window, editor) = open_helix(cx, "first\nsecond");
-    act(cx, window, |window, cx| window.input("miwcnew", cx));
-    act(cx, window, |window, _| {
-        assert_eq!(mode_pill(window), "INSERT mode");
-    });
-    act(cx, window, |window, cx| window.press("escape", cx));
-    editor.read_with(cx, |editor, _| assert_eq!(editor.text(), "new\nsecond"));
-    act(cx, window, |window, cx| window.input("xd", cx));
-    editor.read_with(cx, |editor, _| assert_eq!(editor.text(), "second"));
 }
 
 #[gpui_kit::test]
@@ -2492,9 +2282,6 @@ fn the_info_panel_uses_the_settings_names(cx: &mut TestAppContext) {
             "panel-column-Narrow",
             "panel-column-Medium",
             "panel-column-Wide",
-            "panel-keys-Standard",
-            "panel-keys-Vim",
-            "panel-keys-Helix",
         ] {
             assert!(window.try_find(id).is_some(), "{id} is shown");
         }
@@ -2513,62 +2300,6 @@ fn other_typeface_lists_installed_families(cx: &mut TestAppContext) {
     act(cx, window, |window, cx| window.press("escape", cx));
     act(cx, window, |window, _| {
         assert!(window.try_find("switcher").is_none());
-    });
-}
-
-fn hints_shown(window: &mut Window) -> bool {
-    window.try_find("modal-hints").is_some()
-}
-
-#[gpui_kit::test]
-fn helix_shows_what_a_waiting_key_can_do(cx: &mut TestAppContext) {
-    let (window, _) = open_helix(cx, "text");
-    act(cx, window, |window, cx| window.input("g", cx));
-    act(cx, window, |window, _| {
-        assert!(hints_shown(window), "goto hints");
-    });
-    act(cx, window, |window, cx| window.press("escape", cx));
-    act(cx, window, |window, _| assert!(!hints_shown(window)));
-}
-
-#[gpui_kit::test]
-fn the_space_menu_opens_the_key_reference(cx: &mut TestAppContext) {
-    let (window, _) = open_helix(cx, "text");
-    act(cx, window, |window, cx| window.input(" ", cx));
-    act(cx, window, |window, _| {
-        assert!(hints_shown(window), "Focal's menu");
-    });
-    act(cx, window, |window, cx| window.input("?", cx));
-    act(cx, window, |window, _| {
-        assert!(window.try_find("key-reference").is_some());
-    });
-    act(cx, window, |window, cx| window.press("escape", cx));
-    act(cx, window, |window, _| {
-        assert!(window.try_find("key-reference").is_none());
-    });
-}
-
-#[gpui_kit::test]
-fn colon_lists_and_runs_focal_commands(cx: &mut TestAppContext) {
-    use crate::settings::Appearance;
-    let (window, _) = open_vim(cx, "text");
-    act(cx, window, |window, cx| window.input(":da", cx));
-    act(cx, window, |window, _| {
-        assert!(hints_shown(window), "matching commands");
-    });
-    act(cx, window, |window, cx| window.press("tab", cx));
-    act(cx, window, |window, cx| window.press("enter", cx));
-    cx.update(|cx| {
-        assert_eq!(cx.global::<Settings>().appearance, Appearance::Dark);
-    });
-}
-
-#[gpui_kit::test]
-fn vim_leader_opens_the_outline(cx: &mut TestAppContext) {
-    let (window, _) = open_vim(cx, "# One\n\ntext");
-    act(cx, window, |window, cx| window.input("\\o", cx));
-    act(cx, window, |window, _| {
-        assert!(window.try_find("panel").is_some());
     });
 }
 
@@ -2604,10 +2335,6 @@ fn a_word_goal_is_set_from_the_panel_and_from_colon(cx: &mut TestAppContext) {
     act(cx, window, |window, _| {
         assert!(window.try_find("goal-progress").is_some());
     });
-    set_settings(cx, |s| s.keyboard = crate::settings::Keyboard::Vim);
-    act(cx, window, |window, cx| window.input(":goal 500", cx));
-    act(cx, window, |window, cx| window.press("enter", cx));
-    cx.update(|cx| assert_eq!(crate::goals::goal(Some(&path), cx), Some(500)));
 }
 
 #[gpui_kit::test]
@@ -2815,21 +2542,6 @@ fn a_file_nobody_links_to_says_so(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui_kit::test]
-fn space_l_and_colon_links_open_the_linked_from_list(cx: &mut TestAppContext) {
-    let (window, _) = open_helix(cx, "text");
-    act(cx, window, |window, cx| window.input(" l", cx));
-    act(cx, window, |window, _| {
-        assert!(window.try_find("panel").is_some());
-    });
-    let (window, _) = open_vim(cx, "text");
-    act(cx, window, |window, cx| window.input(":links", cx));
-    act(cx, window, |window, cx| window.press("enter", cx));
-    act(cx, window, |window, _| {
-        assert!(window.try_find("panel").is_some());
-    });
-}
-
 // ---- What changed (M13) -----------------------------------------------------
 
 #[gpui_kit::test]
@@ -2925,22 +2637,6 @@ fn escape_dismisses_changes_but_closes_the_find_bar_first(cx: &mut TestAppContex
     act(cx, window, |window, cx| window.press("escape", cx));
     act(cx, window, |window, _| {
         assert!(window.try_find("changes-count").is_none());
-    });
-}
-
-#[gpui_kit::test]
-fn vim_brackets_step_through_changes(cx: &mut TestAppContext) {
-    let (window, editor) = open_vim(cx, "a\nb\nc\nd\n");
-    editor.update(cx, |e, cx| e.load_theirs_for_test("a\nB\nc\nD\n", cx));
-    editor.update(cx, |e, cx| e.move_to(0, cx));
-    act(cx, window, |window, cx| window.input("]c", cx));
-    editor.read_with(cx, |e, _| assert_eq!(e.selection(), 2..2));
-    act(cx, window, |window, cx| window.press("escape", cx));
-    act(cx, window, |window, _| {
-        assert!(
-            window.try_find("changes-count").is_some(),
-            "Esc stays Vim's"
-        );
     });
 }
 

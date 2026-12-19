@@ -229,7 +229,7 @@ mod tests {
     fn a_page_carries_typeset_math_and_drawn_diagrams() {
         let folder = temp("page");
         let page = folder.join("note.html");
-        let text = "# Note\n\nInline $x^2$.\n\n$$\ny = 1\n$$\n\n```mermaid\nflowchart TD\n  A --> B\n```\n";
+        let text = "# Note\n\nInline $x^2$.\n\n$$\ny = 1\n$$\n\n```vega-lite\n{\"data\":{\"values\":[{\"a\":\"A\",\"b\":2}]},\"mark\":\"bar\",\"encoding\":{\"x\":{\"field\":\"a\",\"type\":\"nominal\"},\"y\":{\"field\":\"b\",\"type\":\"quantitative\"}}}\n```\n";
         write_page(text, "Note", &sources(&folder), &page).unwrap();
         let html = std::fs::read_to_string(&page).unwrap();
         assert!(html.contains("<title>Note</title>"));
@@ -312,7 +312,7 @@ mod tests {
     #[test]
     fn the_pasteboard_gets_math_and_diagrams_as_pictures() {
         let folder = temp("pasteboard");
-        let text = "Inline $x^2$.\n\n```mermaid\nflowchart TD\n  A --> B\n```\n";
+        let text = "Inline $x^2$.\n\n```vega-lite\n{\"data\":{\"values\":[{\"a\":\"A\",\"b\":2}]},\"mark\":\"bar\",\"encoding\":{\"x\":{\"field\":\"a\",\"type\":\"nominal\"},\"y\":{\"field\":\"b\",\"type\":\"quantitative\"}}}\n```\n";
         let html = pasteboard_html(text, &sources(&folder));
         assert!(
             !html.contains("<svg"),
