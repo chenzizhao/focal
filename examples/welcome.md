@@ -1,6 +1,6 @@
 # Welcome to Focal
 
-Focal shows Markdown the way it reads. **Bold** is bold, `code` is code, and [this project](https://github.com/niklas-heer/focal) is a link. Put the caret into a word and its syntax appears. Move away and it hides again.
+Focal shows Markdown the way it reads. **Bold** is bold, `code` is code, and [this project](https://github.com/chenzizhao/focal) is a link. Put the caret into a word and its syntax appears. Move away and it hides again.
 
 This is an untitled document. Type in it freely. Save it as a file when you want to keep it.
 
@@ -26,13 +26,6 @@ Math is typeset as you write:
 $$
 e^{i\pi} + 1 = 0
 $$
-
-## A diagram
-
-```mermaid
-flowchart LR
-    Terminal["focal notes.md"] --> Focal --> File["Your .md file"]
-```
 
 ## Getting around
 

@@ -13,45 +13,14 @@ use crate::editor::{self, Editor};
 use crate::settings::Settings;
 use crate::workspace::Workspace;
 
-#[cfg(target_os = "macos")]
 const DOC_START: &str = "cmd-up";
-#[cfg(not(target_os = "macos"))]
-const DOC_START: &str = "ctrl-home";
-
-#[cfg(target_os = "macos")]
 const DOC_END: &str = "cmd-down";
-#[cfg(not(target_os = "macos"))]
-const DOC_END: &str = "ctrl-end";
-
-#[cfg(target_os = "macos")]
 const LINE_START: &str = "cmd-left";
-#[cfg(not(target_os = "macos"))]
-const LINE_START: &str = "home";
-
-#[cfg(target_os = "macos")]
 const LINE_END: &str = "cmd-right";
-#[cfg(not(target_os = "macos"))]
-const LINE_END: &str = "end";
-
-#[cfg(target_os = "macos")]
 const SELECT_LINE_START: &str = "cmd-shift-left";
-#[cfg(not(target_os = "macos"))]
-const SELECT_LINE_START: &str = "shift-home";
-
-#[cfg(target_os = "macos")]
 const SELECT_LINE_END: &str = "cmd-shift-right";
-#[cfg(not(target_os = "macos"))]
-const SELECT_LINE_END: &str = "shift-end";
-
-#[cfg(target_os = "macos")]
 const DELETE_TO_LINE_START: &str = "cmd-backspace";
-#[cfg(not(target_os = "macos"))]
-const DELETE_TO_LINE_START: &str = "ctrl-shift-backspace";
-
-#[cfg(target_os = "macos")]
 const TOGGLE_SIDEBAR: &str = "ctrl-cmd-s";
-#[cfg(not(target_os = "macos"))]
-const TOGGLE_SIDEBAR: &str = "ctrl-alt-s";
 
 pub fn open_workspace(cx: &mut TestAppContext, text: &str) -> (AnyWindowHandle, Entity<Workspace>) {
     open_document(cx, Document::untitled(), text)

@@ -1,35 +1,21 @@
-//! Small OS calls GPUI has no API for, split by platform.
+//! Small macOS calls GPUI has no API for.
 
 use std::path::{Path, PathBuf};
 
 use crate::settings::Appearance;
 
-#[cfg(not(target_os = "macos"))]
-mod linux;
-#[cfg(target_os = "macos")]
 mod macos;
 
-#[cfg(not(target_os = "macos"))]
-use linux as imp;
-#[cfg(target_os = "macos")]
 use macos as imp;
 
-/// Wayland `app_id` and desktop entry stem (`focal.desktop`).
+/// Application identifier passed to GPUI windows.
 pub const APP_ID: &str = "focal";
 
-/// Menu label for revealing the open file in the OS file manager.
-#[cfg(target_os = "macos")]
+/// Menu label for revealing the open file in Finder.
 pub const REVEAL_LABEL: &str = "Show in Finder";
-/// Menu label for revealing the open file in the OS file manager.
-#[cfg(not(target_os = "macos"))]
-pub const REVEAL_LABEL: &str = "Show in File Manager";
 
-/// Menu label for opening an image in the system viewer.
-#[cfg(target_os = "macos")]
+/// Menu label for opening an image in Preview.
 pub const OPEN_IMAGE_LABEL: &str = "Open in Preview";
-/// Menu label for opening an image in the system viewer.
-#[cfg(not(target_os = "macos"))]
-pub const OPEN_IMAGE_LABEL: &str = "Open in Image Viewer";
 
 /// What to do with an untitled document's text when its window closes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -197,12 +183,12 @@ pub fn replace_file(original: &Path, replacement: &Path) -> Result<(), String> {
     imp::replace_file(original, replacement)
 }
 
-/// Shows `path` in Finder (macOS) or the system file manager (Linux).
+/// Shows `path` in Finder.
 pub fn reveal_file(path: &Path, cx: &mut gpui_kit::App) {
     imp::reveal_file(path, cx);
 }
 
-/// Opens `path` in Preview (macOS) or the default image viewer (Linux).
+/// Opens `path` in Preview.
 pub fn open_image_externally(path: PathBuf) {
     imp::open_image_externally(path);
 }

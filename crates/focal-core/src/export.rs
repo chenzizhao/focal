@@ -1,5 +1,5 @@
 //! Markdown to HTML, for Export as HTML and Copy as HTML, in the dialect the
-//! editor shows. What needs the app (typeset math, Mermaid diagrams, where a
+//! editor shows. What needs the app (typeset math, diagrams, where a
 //! wiki link points) comes from a callback.
 
 use pulldown_cmark::{CodeBlockKind, CowStr, Event, LinkType, Parser, Tag, TagEnd};

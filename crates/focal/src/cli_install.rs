@@ -4,14 +4,9 @@
 use std::io::ErrorKind;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
-#[cfg(target_os = "macos")]
 use std::process::Command;
 
-#[cfg(target_os = "macos")]
-use anyhow::Context as _;
-#[cfg(not(target_os = "macos"))]
-use anyhow::Context as _;
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail};
 use gpui_kit::{App, actions};
 
 /// Where the command goes: on `PATH` in every shell, and where VS Code and
@@ -174,7 +169,6 @@ fn report(cx: &mut App, success: &str, result: Result<String>) {
 }
 
 /// Runs a shell script as an administrator, through macOS's password prompt.
-#[cfg(target_os = "macos")]
 pub fn as_administrator(script: &str) -> Result<()> {
     let applescript = format!(
         "do shell script \"{}\" with administrator privileges",
@@ -193,13 +187,6 @@ pub fn as_administrator(script: &str) -> Result<()> {
         bail!("{}", message.trim());
     }
     Ok(())
-}
-
-/// On Linux, `focal` is installed directly on `PATH` by its package or
-/// installer; administrator escalation from a `.app` bundle does not apply.
-#[cfg(not(target_os = "macos"))]
-pub fn as_administrator(_script: &str) -> Result<()> {
-    bail!("installing the focal command from the app is only supported on macOS")
 }
 
 /// Quotes a path for `sh`.

@@ -2,25 +2,17 @@
 # Build Focal.app into build/Focal.app.
 #   --sign IDENTITY      "Developer ID Application: …" for a hardened, timestamped
 #                        signature; without it the app is signed ad hoc.
-#   --feed URL           HTTPS Sparkle appcast; with --public-key it enables updates.
-#   --public-key KEY     Sparkle EdDSA public key.
 #   FOCAL_BUILD          The build number (CFBundleVersion), default 1.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
-identity="" feed="" public_key=""
+identity=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --sign) identity="$2"; shift 2 ;;
-    --feed) feed="$2"; shift 2 ;;
-    --public-key) public_key="$2"; shift 2 ;;
-    *) echo "Usage: scripts/bundle [--sign IDENTITY] [--feed URL --public-key KEY]" >&2; exit 64 ;;
+    *) echo "Usage: scripts/bundle [--sign IDENTITY]" >&2; exit 64 ;;
   esac
 done
-if [[ -n "$feed" || -n "$public_key" ]]; then
-  [[ -n "$feed" && -n "$public_key" ]] || { echo 'Give both --feed and --public-key, or neither.' >&2; exit 64; }
-  [[ "$feed" == https://* || "$feed" == http://localhost* || "$feed" == http://127.0.0.1* ]] || { echo 'The feed must use https.' >&2; exit 64; }
-fi
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/focal/Cargo.toml | head -1)"
 build="${FOCAL_BUILD:-1}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$build" =~ ^[1-9][0-9]*$ ]] || { echo "Invalid version $version ($build)." >&2; exit 65; }
