@@ -6,7 +6,7 @@ members = ["crates/focal-core", "crates/focal"]
 edition = "2024"
 rust-version = "1.97"
 license = "MIT"
-repository = "https://github.com/niklas-heer/focal"
+repository = "https://github.com/chenzizhao/focal"
 
 [workspace.dependencies]
 focal-core = { path = "crates/focal-core" }

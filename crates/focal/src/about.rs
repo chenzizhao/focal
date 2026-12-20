@@ -152,7 +152,9 @@ fn credits(theme: &Theme) -> impl IntoElement {
         .gap(px(4.))
         .text_size(px(11.))
         .text_color(theme.marker)
-        .child(credit("Made by Niklas Heer, in Rust with GPUI."))
+        .child(credit(
+            "Originally made by Niklas Heer in Rust with GPUI; fork maintained by Zizhao Chen.",
+        ))
         .child(credit(
             "Set in iA Writer Quattro, Duo and Mono by Information Architects, \
              under the SIL Open Font License 1.1.",
@@ -160,7 +162,11 @@ fn credits(theme: &Theme) -> impl IntoElement {
         .child(credit(
             "Markdown by pulldown-cmark, math by MathJax, charts by Vega.",
         ))
-        .child(div().pt(px(6.)).child("© 2026 Niklas Heer · MIT License"))
+        .child(
+            div()
+                .pt(px(6.))
+                .child("© 2026 Niklas Heer, Zizhao Chen · MIT License"),
+        )
 }
 
 impl Render for AboutView {
