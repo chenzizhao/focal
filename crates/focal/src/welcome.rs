@@ -43,7 +43,6 @@ mod tests {
                 "## Try it",
                 "## Shortcuts for the basics",
                 "## A formula",
-                "## A diagram",
                 "## Getting around",
             ]
         );

@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="docs/images/icon.png" alt="Focal's icon" width="96" height="96">
+  <img src="assets/icon.png" alt="Focal's icon" width="96" height="96">
 </p>
 
 <h1 align="center">Focal</h1>
 
 <p align="center">
-  A personal, stripped-down fork of <a href="https://github.com/niklas-heer/focal">niklas-heer/focal</a> — a native Rust/GPUI Markdown editor for macOS and Linux.
+  A personal, stripped-down fork of <a href="https://github.com/niklas-heer/focal">niklas-heer/focal</a> — a native Rust/GPUI Markdown editor for macOS.
 </p>
 
 See [upstream `niklas-heer/focal`](https://github.com/niklas-heer/focal) for full documentation, screenshots, shortcuts, and design notes.
@@ -14,7 +14,7 @@ See [upstream `niklas-heer/focal`](https://github.com/niklas-heer/focal) for ful
 
 ### Added / Changed
 
-- **Auto-hide window chrome while typing** — hides traffic lights and top chrome while typing; restores on pointer movement (macOS & Linux).
+- **Auto-hide window chrome while typing** — hides traffic lights and top chrome while typing; restores on pointer movement.
 - **Brighter dark focus mode** — raises dimmed-text opacity in dark mode from `0.3` to `0.5` (light mode stays `0.3`).
 - **Wider blinking caret** — widened to `3px` for better visibility.
 - **Slimmer app bundle (69 MB → 16 MB, -77%)** — tuned release profile (`opt-level = "s"`, `lto = "fat"`, `codegen-units = 1`), gzipped embedded MathJax & Vega JS bundles (`flate2`, decompressed on demand), and removed bundled JetBrains Mono in favor of system Font Book.
@@ -26,7 +26,8 @@ See [upstream `niklas-heer/focal`](https://github.com/niklas-heer/focal) for ful
 - **Code-block syntax highlighting** — removed `highlight.rs` and all 20 `gpui-kit` `tree-sitter-*` grammar features.
 - **Emoji shortcodes** — removed `emojis` crate and `:shortcode:` replacement.
 - **Auto-updater** — removed `updates.rs`, `Sparkle.framework` bundling, and update checks.
-- **Extra bundled fonts** — dropped bundled Libron, Commit Mono, and JetBrains Mono. *(Kept bundled iA Writer Quattro/Duo/Mono; system JetBrains Mono and other installed OS fonts remain selectable in Settings.)*
+- **Extra bundled fonts** — dropped bundled Libron and Commit Mono. *(Kept bundled iA Writer Quattro/Duo/Mono and JetBrains Mono; other installed OS fonts remain selectable in Settings.)*
+- **Linux support** — removed Linux platform backend, packaging, and scripts (macOS-only).
 
 ## Install (macOS)
 
@@ -42,8 +43,7 @@ xattr -dr com.apple.quarantine /Applications/Focal.app
 Requires [mise](https://mise.jdx.dev) and `rustup` (toolchain pinned in `rust-toolchain.toml`):
 
 ```sh
-mise run install-app   # macOS: build Focal.app and copy to /Applications
-mise run install-linux # Linux: build release binary and install to ~/.local
+mise run install-app   # build Focal.app and copy to /Applications
 mise run check         # formatting, Clippy, and tests
 ```
 

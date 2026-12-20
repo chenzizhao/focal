@@ -162,9 +162,6 @@ pub fn install() {
     INSTALLED.set(true);
 }
 
-#[cfg(not(target_os = "macos"))]
-pub const fn install() {}
-
 /// Plain text, or no type at all.
 #[cfg(target_os = "macos")]
 fn is_text(kind: Option<&NSString>) -> bool {

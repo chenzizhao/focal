@@ -90,8 +90,8 @@ impl Engine {
 type FontData = (Vec<u8>, u32);
 
 /// Font data, regular and bold, for measuring Vega chart labels. Prefers
-/// Helvetica Neue (macOS) or a common system sans-serif face on Linux, and
-/// falls back to the bundled Libron font so proportional advances work even
+/// Helvetica Neue on macOS, and
+/// falls back to the bundled iA Writer font so proportional advances work even
 /// when no system sans-serif font is installed.
 fn fonts() -> &'static [Option<FontData>; 2] {
     static FONTS: OnceLock<[Option<FontData>; 2]> = OnceLock::new();

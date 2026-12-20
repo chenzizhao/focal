@@ -472,7 +472,7 @@ impl ImageViewer {
     }
 }
 
-/// Opens `path` in Preview on macOS or the default image viewer on Linux.
+/// Opens `path` in Preview.
 pub fn open_in_preview(path: PathBuf) {
     crate::platform::open_image_externally(path);
 }

@@ -103,9 +103,8 @@ pub enum FocusUnit {
     Paragraph,
 }
 
-/// The typeface for prose. The iA Writer, Libron, Commit Mono and
-/// `JetBrains` Mono faces come with Focal; the others come with every Mac, and any installed
-/// family can be chosen as `Custom`.
+/// The typeface for prose. The iA Writer faces come with Focal; the others
+/// come with every Mac, and any installed family can be chosen as `Custom`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ProseFont {
@@ -151,10 +150,7 @@ impl ProseFont {
             Self::Palatino => "Palatino",
             Self::Avenir => "Avenir Next",
             Self::Helvetica => "Helvetica Neue",
-            #[cfg(target_os = "macos")]
             Self::System => "SF Pro",
-            #[cfg(not(target_os = "macos"))]
-            Self::System => "System Sans",
             Self::Menlo => "Menlo",
             Self::JetBrainsMono => "JetBrains Mono",
             Self::Custom(family) => family,
@@ -168,10 +164,7 @@ impl ProseFont {
             Self::Duo => crate::theme::BOLD_PROSE_FONT.into(),
             Self::Mono => crate::theme::MONO_FONT.into(),
             // The Mac's own San Francisco, which has no public family name.
-            #[cfg(target_os = "macos")]
             Self::System => ".SystemUIFont".into(),
-            #[cfg(not(target_os = "macos"))]
-            Self::System => "sans-serif".into(),
             Self::Custom(family) => family.clone().into(),
             other => SharedString::new(other.name()),
         }
@@ -1176,10 +1169,8 @@ fn text_pane(settings: &Settings, theme: &Colors) -> impl IntoElement {
 fn writing_pane(settings: &Settings, theme: &Colors) -> impl IntoElement {
     let correction_hint: SharedString = if crate::spell::system_corrects_spelling() {
         "Fixes a typo once you finish the word, as its own undo step.".into()
-    } else if cfg!(target_os = "macos") {
-        "Turned off for every app in System Settings › Keyboard › Text Input.".into()
     } else {
-        "Automatic spelling correction is only available on macOS.".into()
+        "Turned off for every app in System Settings › Keyboard › Text Input.".into()
     };
     div()
         .flex()
@@ -1191,14 +1182,7 @@ fn writing_pane(settings: &Settings, theme: &Colors) -> impl IntoElement {
             [
                 row(
                     "Check grammar as you type",
-                    Some(
-                        if cfg!(target_os = "macos") {
-                            "Underlines what Apple's grammar checker would change, in green."
-                        } else {
-                            "Grammar checking is only available on macOS."
-                        }
-                        .into(),
-                    ),
+                    Some("Underlines what Apple's grammar checker would change, in green.".into()),
                     toggle(
                         "check-grammar",
                         settings.check_grammar,
@@ -1349,18 +1333,16 @@ fn general_pane(_settings: &Settings, theme: &Colors, _cx: &App) -> impl IntoEle
         .flex()
         .flex_col()
         .gap(px(18.))
-        .when(cfg!(target_os = "macos"), |d| {
-            d.child(group(
-                "Command line",
+        .child(group(
+            "Command line",
+            theme,
+            [row(
+                "The focal command",
+                Some(command_hint),
+                command_button,
                 theme,
-                [row(
-                    "The focal command",
-                    Some(command_hint),
-                    command_button,
-                    theme,
-                )],
-            ))
-        })
+            )],
+        ))
         .child(
             div()
                 .px(px(4.))

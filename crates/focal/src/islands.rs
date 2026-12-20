@@ -872,7 +872,7 @@ impl Editor {
         last
     }
 
-    /// The Mermaid diagram whose block starts on `line`, scaled to fit the
+    /// The diagram whose block starts on `line`, scaled to fit the
     /// column; while a changed diagram is drawn, its last picture; the
     /// parser's message if it cannot be drawn.
     pub(crate) fn render_diagram(

@@ -243,66 +243,22 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-right", SelectRight, context),
         KeyBinding::new("shift-up", SelectUp, context),
         KeyBinding::new("shift-down", SelectDown, context),
-        #[cfg(target_os = "macos")]
         KeyBinding::new("alt-backspace", DeleteWordBack, context),
-        #[cfg(target_os = "macos")]
         KeyBinding::new("cmd-backspace", DeleteToVisualLineStart, context),
-        #[cfg(target_os = "macos")]
         KeyBinding::new("alt-left", WordLeft, context),
-        #[cfg(target_os = "macos")]
         KeyBinding::new("alt-right", WordRight, context),
-        #[cfg(target_os = "macos")]
         KeyBinding::new("alt-shift-left", SelectWordLeft, context),
-        #[cfg(target_os = "macos")]
         KeyBinding::new("alt-shift-right", SelectWordRight, context),
-        #[cfg(target_os = "macos")]
         KeyBinding::new("cmd-left", VisualLineStart, context),
-        #[cfg(target_os = "macos")]
         KeyBinding::new("cmd-right", VisualLineEnd, context),
-        #[cfg(target_os = "macos")]
         KeyBinding::new("home", LineStart, context),
-        #[cfg(target_os = "macos")]
         KeyBinding::new("end", LineEnd, context),
-        #[cfg(target_os = "macos")]
         KeyBinding::new("cmd-shift-left", SelectVisualLineStart, context),
-        #[cfg(target_os = "macos")]
         KeyBinding::new("cmd-shift-right", SelectVisualLineEnd, context),
-        #[cfg(target_os = "macos")]
         KeyBinding::new("cmd-up", DocStart, context),
-        #[cfg(target_os = "macos")]
         KeyBinding::new("cmd-down", DocEnd, context),
-        #[cfg(target_os = "macos")]
         KeyBinding::new("cmd-shift-up", SelectDocStart, context),
-        #[cfg(target_os = "macos")]
         KeyBinding::new("cmd-shift-down", SelectDocEnd, context),
-        #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("ctrl-backspace", DeleteWordBack, context),
-        #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("ctrl-shift-backspace", DeleteToVisualLineStart, context),
-        #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("ctrl-left", WordLeft, context),
-        #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("ctrl-right", WordRight, context),
-        #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("ctrl-shift-left", SelectWordLeft, context),
-        #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("ctrl-shift-right", SelectWordRight, context),
-        #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("home", VisualLineStart, context),
-        #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("end", VisualLineEnd, context),
-        #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("shift-home", SelectVisualLineStart, context),
-        #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("shift-end", SelectVisualLineEnd, context),
-        #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("ctrl-home", DocStart, context),
-        #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("ctrl-end", DocEnd, context),
-        #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("ctrl-shift-home", SelectDocStart, context),
-        #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("ctrl-shift-end", SelectDocEnd, context),
         KeyBinding::new("secondary-a", SelectAll, context),
         KeyBinding::new("enter", Newline, context),
         KeyBinding::new("shift-enter", PlainNewline, context),
@@ -387,7 +343,7 @@ pub(crate) enum IslandKind {
     Toc,
     /// A table written in HTML.
     HtmlTable,
-    /// A fenced Mermaid code block.
+    /// A fenced diagram code block.
     Diagram,
 }
 
@@ -515,7 +471,7 @@ pub struct Editor {
     save_task: Option<Task<()>>,
     /// Watches the file for changes on disk; dropping it stops watching.
     watch: Option<(notify::RecommendedWatcher, Task<()>)>,
-    /// Drawn Mermaid diagrams, by their source and palette.
+    /// Drawn diagrams, by their source and palette.
     pub(crate) diagrams: RefCell<HashMap<crate::islands::DiagramKey, crate::islands::Typeset>>,
     /// The last picture each math or diagram block showed, by kind and line.
     pub(crate) last_pictures: RefCell<HashMap<(&'static str, usize), String>>,
@@ -2199,7 +2155,7 @@ impl Editor {
         self.apply(change, cx);
     }
 
-    /// Shows the file in Finder (macOS) or the system file manager (Linux).
+    /// Shows the file in Finder.
     fn show_in_finder(&mut self, _: &ShowInFinder, _: &mut Window, cx: &mut Context<Self>) {
         if let Some(path) = self.path().map(std::path::Path::to_path_buf) {
             crate::platform::reveal_file(&path, cx);

@@ -28,7 +28,6 @@ type Hint = (&'static str, &'static str);
 type Group = (&'static str, &'static [Hint]);
 
 /// Focal's own shortcuts.
-#[cfg(target_os = "macos")]
 const STANDARD: &[Group] = &[
     (
         "Writing",
@@ -75,58 +74,6 @@ const STANDARD: &[Group] = &[
             ("⇧⌘E ⌥⌘P", "export as HTML, print"),
             ("⌥⌘R", "show in Finder"),
             ("⌘,", "settings"),
-        ],
-    ),
-];
-
-/// Focal's own shortcuts on Linux.
-#[cfg(not(target_os = "macos"))]
-const STANDARD: &[Group] = &[
-    (
-        "Writing",
-        &[
-            ("Ctrl+B I", "bold, italic"),
-            ("Ctrl+Shift+X H", "strikethrough, highlight"),
-            ("Ctrl+E K", "inline code, link"),
-            ("Ctrl+1 … 6", "heading level; Ctrl+0 paragraph"),
-            ("Tab Shift+Tab", "nest, unnest a list item"),
-        ],
-    ),
-    (
-        "Moving",
-        &[
-            ("Ctrl+← →", "by words"),
-            ("Home End", "line start, end"),
-            ("Ctrl+Home End", "document start, end"),
-            ("Ctrl+Shift+O", "go to a heading"),
-            ("Ctrl+↩ [", "follow a link, come back"),
-        ],
-    ),
-    (
-        "Finding",
-        &[
-            ("Ctrl+F", "find; Ctrl+Alt+F replace"),
-            ("Ctrl+G", "next; Ctrl+Shift+G previous"),
-            ("Ctrl+P", "open a file"),
-        ],
-    ),
-    (
-        "Viewing",
-        &[
-            ("Ctrl+D", "focus mode"),
-            ("Ctrl+Alt+I O", "info panel, outline"),
-            ("Ctrl+Alt+S", "sidebar"),
-            ("Ctrl+Shift+L", "light or dark"),
-            ("Ctrl+= −", "bigger, smaller text"),
-        ],
-    ),
-    (
-        "Files",
-        &[
-            ("Ctrl+N O", "new, open"),
-            ("Ctrl+Shift+E", "export HTML; Ctrl+Alt+P print"),
-            ("Ctrl+Alt+R", "show in File Manager"),
-            ("Ctrl+,", "settings"),
         ],
     ),
 ];

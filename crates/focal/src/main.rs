@@ -1,6 +1,9 @@
 //! `focal`: open a Markdown file from the terminal in a calm, live-rendered
 //! editor window.
 
+#[cfg(not(target_os = "macos"))]
+compile_error!("Focal only supports macOS.");
+
 mod about;
 mod accessibility;
 mod bar;
@@ -31,8 +34,6 @@ mod style;
 mod switcher;
 mod table_view;
 mod theme;
-#[cfg(not(target_os = "macos"))]
-mod tools;
 #[cfg(test)]
 mod ui_tests;
 mod vega;
@@ -84,7 +85,6 @@ enum Launch {
     /// Started by `focal`, which forwards its request once the socket is up.
     Serve,
     /// Started by Finder or the Dock; files arrive as open events.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Finder,
     /// In the foreground with one request (`FOCAL_FOREGROUND`).
     Open(Request),
@@ -106,7 +106,6 @@ fn run() -> Result<()> {
         return Ok(());
     }
     // Finder and the Dock start the app with no arguments, from launchd.
-    #[cfg(target_os = "macos")]
     if args.path.is_none() && !args.wait && std::os::unix::process::parent_id() == 1 {
         run_app(Launch::Finder);
         return Ok(());

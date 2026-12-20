@@ -1,14 +1,14 @@
 [package]
 name = "focal"
 version = "0.7.0"
-description = "A focused Markdown editor for macOS and Linux, opened from the terminal."
+description = "A focused Markdown editor for macOS, opened from the terminal."
 publish = false
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-# The version usvg and merman use.
+# The version usvg uses.
 base64 = "0.22.1"
 anyhow = "1.0.104"
 async-channel = "2.5.0"

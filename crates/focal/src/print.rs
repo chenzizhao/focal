@@ -1,13 +1,10 @@
-//! Printing and PDF export. On macOS, the document's page for paper
+//! Printing and PDF export. The document's page for paper
 //! (`export::write_print_page`) is laid out by WebKit and handed to AppKit's
-//! print system. On Linux, PDF export renders the same page through a headless
-//! Chromium-family browser (or `WeasyPrint`), and Print opens it in the browser's
-//! print dialog.
+//! print system.
 //!
-//! On macOS, WebKit's API is reached through `objc2`, which marks its methods
-//! `unsafe`; this module is one of the few that allow `unsafe` (see the
-//! decision "Allow unsafe code only in named macOS bridges").
-#![cfg_attr(target_os = "macos", allow(unsafe_code))]
+//! WebKit's API is reached through `objc2`, which marks its methods `unsafe`;
+//! this module is one of the few that allow `unsafe`.
+#![allow(unsafe_code)]
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -23,7 +20,6 @@ pub enum Output {
 
 static JOBS: AtomicU64 = AtomicU64::new(0);
 
-#[cfg(target_os = "macos")]
 mod imp {
     use super::{JOBS, Ordering, Output, Path};
 
@@ -146,148 +142,6 @@ mod imp {
                 .as_ref()
                 .is_some_and(|window| window.attachedSheet().is_some())
         }
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-mod imp {
-    use std::process::{Command, Stdio};
-    use std::sync::Arc;
-    use std::sync::atomic::AtomicBool;
-
-    use anyhow::{Context as _, bail};
-
-    use super::{JOBS, Ordering, Output, Path, PathBuf};
-
-    const CHROMIUM_BROWSERS: &[&str] = &[
-        "google-chrome-stable",
-        "chromium",
-        "google-chrome",
-        "chromium-browser",
-        "brave",
-        "brave-browser",
-        "microsoft-edge",
-        "ardia",
-    ];
-
-    pub struct Job {
-        page: PathBuf,
-        output: Output,
-        running: Arc<AtomicBool>,
-        pub id: u64,
-    }
-
-    impl Job {
-        #[allow(clippy::unnecessary_wraps)]
-        pub fn load(page: &Path, output: Output, _title: &str) -> anyhow::Result<Self> {
-            Ok(Self {
-                page: page.to_path_buf(),
-                output,
-                running: Arc::new(AtomicBool::new(false)),
-                id: JOBS.fetch_add(1, Ordering::Relaxed),
-            })
-        }
-
-        #[allow(clippy::unused_self)]
-        pub const fn is_loading(&self) -> bool {
-            false
-        }
-
-        pub fn print(&mut self) -> anyhow::Result<()> {
-            match &self.output {
-                Output::Pdf(dest) => self.export_pdf(dest.clone()),
-                Output::Printer => self.open_for_print(),
-            }
-        }
-
-        pub fn sheet_open(&self) -> bool {
-            self.running.load(Ordering::Relaxed)
-        }
-
-        fn export_pdf(&self, dest: PathBuf) -> anyhow::Result<()> {
-            let page = self.page.clone();
-            if let Some(browser) = CHROMIUM_BROWSERS
-                .iter()
-                .find_map(|name| crate::tools::find(name))
-            {
-                let running = Arc::clone(&self.running);
-                running.store(true, Ordering::Relaxed);
-                let url = file_url(&page);
-                std::thread::spawn(move || {
-                    let status = Command::new(browser)
-                        .arg("--headless=new")
-                        .arg("--disable-gpu")
-                        .arg("--no-pdf-header-footer")
-                        .arg(format!("--print-to-pdf={}", dest.display()))
-                        .arg(&url)
-                        .stdin(Stdio::null())
-                        .stdout(Stdio::null())
-                        .stderr(Stdio::null())
-                        .status();
-                    if let Err(error) = status {
-                        eprintln!("focal: PDF export failed: {error}");
-                    }
-                    running.store(false, Ordering::Relaxed);
-                });
-                return Ok(());
-            }
-            if let Some(weasyprint) = crate::tools::find("weasyprint") {
-                let running = Arc::clone(&self.running);
-                running.store(true, Ordering::Relaxed);
-                std::thread::spawn(move || {
-                    let status = Command::new(weasyprint)
-                        .arg(&page)
-                        .arg(&dest)
-                        .stdin(Stdio::null())
-                        .stdout(Stdio::null())
-                        .stderr(Stdio::null())
-                        .status();
-                    if let Err(error) = status {
-                        eprintln!("focal: PDF export failed: {error}");
-                    }
-                    running.store(false, Ordering::Relaxed);
-                });
-                return Ok(());
-            }
-            bail!("install Chrome, Chromium, or WeasyPrint to export PDF on Linux")
-        }
-
-        fn open_for_print(&self) -> anyhow::Result<()> {
-            // Write a copy that opens the browser's print dialog on load.
-            let html = std::fs::read_to_string(&self.page).context("reading print page")?;
-            let script = "<script>window.addEventListener('load',()=>window.print());</script>";
-            let with_print = if let Some(idx) = html.rfind("</body>") {
-                format!("{}{script}{}", &html[..idx], &html[idx..])
-            } else {
-                format!("{html}{script}")
-            };
-            let target = self.page.with_file_name("print-dialog.html");
-            std::fs::write(&target, with_print).context("writing print page")?;
-            Command::new("xdg-open")
-                .arg(&target)
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-                .context("opening the print page with xdg-open")?;
-            Ok(())
-        }
-    }
-
-    fn file_url(path: &Path) -> String {
-        let mut out = String::from("file://");
-        for byte in path.as_os_str().as_encoded_bytes() {
-            match byte {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => {
-                    out.push(char::from(*byte));
-                }
-                other => {
-                    use std::fmt::Write as _;
-                    let _ = write!(out, "%{other:02X}");
-                }
-            }
-        }
-        out
     }
 }
 

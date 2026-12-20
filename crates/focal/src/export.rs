@@ -1,5 +1,5 @@
 //! Export as HTML… and Copy as HTML: the document rendered the way the
-//! editor shows it, with typeset math and Mermaid diagrams as SVG.
+//! editor shows it, with typeset math and diagrams as SVG.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};

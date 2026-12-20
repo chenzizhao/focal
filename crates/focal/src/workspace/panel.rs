@@ -839,17 +839,9 @@ fn render_recent(current: Option<&std::path::Path>, theme: &Theme, cx: &App) -> 
 }
 
 /// The corner's "more" menu: what the File and View menus hold for this
-/// document. On Linux, where there is no global menu bar, it also exposes New,
-/// Open, Sidebar, Keyboard Shortcuts, About and Quit.
+/// document.
 fn more_menu(event: &ClickEvent, window: &mut Window, cx: &mut App) {
-    let menu = NativeMenu::new();
-    #[cfg(not(target_os = "macos"))]
-    let menu = menu
-        .menu("New Window", Box::new(crate::windows::NewWindow))
-        .menu("Open…", Box::new(crate::windows::OpenFiles))
-        .menu("Toggle Sidebar", Box::new(super::ToggleSidebar))
-        .separator();
-    let menu = menu
+    NativeMenu::new()
         .menu("Go to Heading…", Box::new(GoToHeading))
         .menu("Focus Mode", Box::new(ToggleFocusMode))
         .menu("Toggle Dark Mode", Box::new(ToggleDarkMode))
@@ -860,14 +852,8 @@ fn more_menu(event: &ClickEvent, window: &mut Window, cx: &mut App) {
         .menu("Print…", Box::new(Print))
         .separator()
         .menu(crate::platform::REVEAL_LABEL, Box::new(ShowInFinder))
-        .menu("Settings…", Box::new(OpenSettings));
-    #[cfg(not(target_os = "macos"))]
-    let menu = menu
-        .separator()
-        .menu("Editing Keys", Box::new(super::ShowEditingKeys))
-        .menu("About Focal", Box::new(crate::menus::AboutFocal))
-        .menu("Quit Focal", Box::new(crate::editor::Quit));
-    menu.show(event.position(), window, cx);
+        .menu("Settings…", Box::new(OpenSettings))
+        .show(event.position(), window, cx);
 }
 
 fn section(title: &'static str, theme: &Theme) -> gpui_kit::Div {
