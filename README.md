@@ -28,6 +28,15 @@ See [upstream `niklas-heer/focal`](https://github.com/niklas-heer/focal) for ful
 - **Auto-updater** — removed `updates.rs`, `Sparkle.framework` bundling, and update checks.
 - **Extra bundled fonts** — dropped bundled Libron, Commit Mono, and JetBrains Mono. *(Kept bundled iA Writer Quattro/Duo/Mono; system JetBrains Mono and other installed OS fonts remain selectable in Settings.)*
 
+## Install (macOS)
+
+```sh
+brew install --cask chenzizhao/tap/focal
+xattr -dr com.apple.quarantine /Applications/Focal.app
+```
+
+*(Ad-hoc signed, not Apple-notarized — clearing the quarantine attribute once avoids the Gatekeeper warning.)*
+
 ## Build & install
 
 Requires [mise](https://mise.jdx.dev) and `rustup` (toolchain pinned in `rust-toolchain.toml`):
