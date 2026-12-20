@@ -27,6 +27,7 @@ build="${FOCAL_BUILD:-1}"
 
 cargo build --release -p focal
 
+mkdir -p "$root/build"
 staging="$(mktemp -d "$root/build/.Focal.XXXXXX")"
 trap 'rm -rf "$staging"' EXIT
 app="$staging/Focal.app"

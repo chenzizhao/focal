@@ -1,12 +1,10 @@
-# Template for Casks/focal.rb in chenzizhao/homebrew-tap.
-# After each release, update `version` and `sha256` from build/release/Focal-<version>.zip.sha256.
 cask "focal" do
   version "0.7.0-1"
   sha256 "REPLACE_WITH_THE_ZIP_SHA256"
 
   url "https://github.com/chenzizhao/focal/releases/download/v#{version}/Focal-#{version}.zip"
   name "Focal"
-  desc "Focused Markdown editor with live rendering, opened from the terminal (slim fork)"
+  desc "Focused Markdown editor with live rendering, opened from the terminal"
   homepage "https://github.com/chenzizhao/focal"
 
   livecheck do
