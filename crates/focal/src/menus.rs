@@ -21,7 +21,7 @@ use crate::workspace::{
 
 actions!(focal, [AboutFocal, OpenHelp, OpenShortcuts, ReportIssue]);
 
-const REPOSITORY: &str = "https://github.com/niklas-heer/focal";
+const REPOSITORY: &str = "https://github.com/chenzizhao/focal";
 
 pub fn init(cx: &mut App) {
     cx.on_action(|_: &AboutFocal, cx| crate::about::open_window(cx));

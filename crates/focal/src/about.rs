@@ -17,7 +17,7 @@ actions!(focal, [CloseAbout]);
 
 const CONTEXT: &str = "FocalAbout";
 const ICON: &[u8] = include_bytes!("../../../docs/images/icon.png");
-const REPOSITORY: &str = "https://github.com/niklas-heer/focal";
+const REPOSITORY: &str = "https://github.com/chenzizhao/focal";
 
 /// The open About window, so a second "About Focal" brings it forward.
 struct AboutWindow(Option<AnyWindowHandle>);

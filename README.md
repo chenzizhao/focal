@@ -2,7 +2,7 @@
   <img src="docs/images/icon.png" alt="Focal's icon" width="96" height="96">
 </p>
 
-<h1 align="center">Focal (slim fork)</h1>
+<h1 align="center">Focal</h1>
 
 <p align="center">
   A personal, stripped-down fork of <a href="https://github.com/niklas-heer/focal">niklas-heer/focal</a> — a native Rust/GPUI Markdown editor for macOS and Linux.
