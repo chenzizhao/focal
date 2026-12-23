@@ -156,8 +156,7 @@ fn credits(theme: &Theme) -> impl IntoElement {
             "Originally made by Niklas Heer in Rust with GPUI; fork maintained by Zizhao Chen.",
         ))
         .child(credit(
-            "Set in iA Writer Quattro, Duo and Mono by Information Architects, \
-             under the SIL Open Font License 1.1.",
+            "Set in JetBrains Mono by JetBrains, under the SIL Open Font License 1.1.",
         ))
         .child(credit(
             "Markdown by pulldown-cmark, math by MathJax, charts by Vega.",

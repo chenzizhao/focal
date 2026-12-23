@@ -17,7 +17,8 @@ See [upstream `niklas-heer/focal`](https://github.com/niklas-heer/focal) for ful
 - **Auto-hide window chrome while typing** — hides traffic lights and top chrome while typing; restores on pointer movement.
 - **Brighter dark focus mode** — raises dimmed-text opacity in dark mode from `0.3` to `0.5` (light mode stays `0.3`).
 - **Wider blinking caret** — widened to `3px` for better visibility.
-- **Slimmer app bundle (69 MB → 16 MB, -77%)** — tuned release profile (`opt-level = "s"`, `lto = "fat"`, `codegen-units = 1`), gzipped embedded MathJax & Vega JS bundles (`flate2`, decompressed on demand), and removed bundled JetBrains Mono in favor of system Font Book.
+- **Slimmer app bundle (69 MB → ~17 MB)** — tuned release profile (`opt-level = "s"`, `lto = "fat"`, `codegen-units = 1`) and gzipped embedded MathJax & Vega JS bundles (`flate2`, decompressed on demand).
+- **Default font set to JetBrains Mono** — bundled `JetBrains Mono` as the sole bundled and default prose/code font.
 
 ### Removed
 
@@ -26,7 +27,7 @@ See [upstream `niklas-heer/focal`](https://github.com/niklas-heer/focal) for ful
 - **Code-block syntax highlighting** — removed `highlight.rs` and all 20 `gpui-kit` `tree-sitter-*` grammar features.
 - **Emoji shortcodes** — removed `emojis` crate and `:shortcode:` replacement.
 - **Auto-updater** — removed `updates.rs`, `Sparkle.framework` bundling, and update checks.
-- **Extra bundled fonts** — dropped bundled Libron and Commit Mono. *(Kept bundled iA Writer Quattro/Duo/Mono and JetBrains Mono; other installed OS fonts remain selectable in Settings.)*
+- **Extra bundled fonts** — dropped bundled Libron, Commit Mono, and iA Writer Quattro/Duo/Mono. *(Bundled JetBrains Mono only; any installed macOS font remains selectable in Settings — see [Using iA Writer fonts](#using-ia-writer-fonts) below.)*
 - **Linux support** — removed Linux platform backend, packaging, and scripts (macOS-only).
 
 ## Install (macOS)
@@ -37,6 +38,17 @@ xattr -dr com.apple.quarantine /Applications/Focal.app
 ```
 
 *(Ad-hoc signed, not Apple-notarized — clearing the quarantine attribute once avoids the Gatekeeper warning.)*
+
+## Using iA Writer fonts
+
+iA Writer fonts are not bundled in this fork, so install them on macOS and select them as a custom typeface in Focal:
+
+1. **Install the fonts** via Homebrew:
+   ```sh
+   brew install --cask font-ia-writer-quattro font-ia-writer-duo font-ia-writer-mono
+   ```
+   Or download them directly from [iaolo/iA-Fonts](https://github.com/iaolo/iA-Fonts) and install the `.ttf` files via Font Book (or copy them to `~/Library/Fonts`).
+2. **Select in Focal:** open **Settings (`⌘,`) → Text**, click **Other…** under Prose or Code, and choose `iA Writer Quattro S`, `iA Writer Duo S`, or `iA Writer Mono S` (or the variable `V` variants). *(Only monospaced families such as `iA Writer Mono S` appear in the Code picker.)*
 
 ## Build & install
 
@@ -58,4 +70,4 @@ focal --wait msg.md    # wait until window closes ($EDITOR)
 
 ## License
 
-[MIT](LICENSE). Bundled iA Writer typefaces are licensed under the [SIL Open Font License 1.1](assets/fonts/LICENSE.md), and Lucide icons under the [ISC license](assets/icons/LICENSE).
+[MIT](LICENSE). Bundled JetBrains Mono typefaces are licensed under the [SIL Open Font License 1.1](assets/fonts/JetBrainsMono-OFL.txt), and Lucide icons under the [ISC license](assets/icons/LICENSE).

@@ -728,12 +728,12 @@ const STYLE: &str = r#"
   --link: #266fb5; --code: #0000000a; --code-text: #864a1c; --mark: #ffd84a66; --rule: #2121211f;
   --note: #2f6fd0; --tip: #2f8f4e; --important: #8250df; --warning: #b0761a; --caution: #c4372f; }
 body { margin: 0; background: var(--background); color: var(--text);
-  font: 18px/1.6 "iA Writer Quattro S", "iA Writer Quattro V", -apple-system, "Helvetica Neue", sans-serif; }
+  font: 18px/1.6 "JetBrains Mono", -apple-system, "Helvetica Neue", sans-serif; }
 main { max-width: 40em; margin: 0 auto; padding: 3em 1.5em; }
 h1, h2, h3, h4, h5, h6 { line-height: 1.3; margin: 1.6em 0 0.5em; }
 h1 { font-size: 1.6em; } h2 { font-size: 1.35em; } h3 { font-size: 1.15em; } h4, h5, h6 { font-size: 1em; }
 a { color: var(--link); }
-code, pre { font-family: "iA Writer Mono S", "iA Writer Mono V", ui-monospace, Menlo, monospace; font-size: 0.86em; }
+code, pre { font-family: "JetBrains Mono", ui-monospace, Menlo, monospace; font-size: 0.86em; }
 code { color: var(--code-text); }
 pre { background: var(--code); padding: 0.8em 1em; border-radius: 6px; overflow-x: auto; }
 pre code { color: inherit; }

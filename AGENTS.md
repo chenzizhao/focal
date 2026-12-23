@@ -28,4 +28,4 @@ Focal is a personal, stripped-down fork of `niklas-heer/focal`: a native Rust/GP
 ## Conventions
 
 - Conventional commits, such as `feat(tables): …` or `fix(render): …`.
-- The bundled iA Writer fonts are licensed under the SIL Open Font License 1.1 with the reserved name "iA Writer"; keep them unmodified alongside `assets/fonts/LICENSE.md`. Keep `assets/fonts/JetBrainsMono-OFL.txt`, `assets/icons/LICENSE`, `assets/mathjax/LICENSE`, and `assets/vega/LICENSE` alongside their assets.
+- Keep `assets/fonts/JetBrainsMono-OFL.txt`, `assets/icons/LICENSE`, `assets/mathjax/LICENSE`, and `assets/vega/LICENSE` alongside their assets.
