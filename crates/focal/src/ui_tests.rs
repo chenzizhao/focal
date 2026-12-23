@@ -2136,12 +2136,14 @@ fn settings_switch_panes_from_the_toolbar_and_the_keys(cx: &mut TestAppContext) 
 fn settings_segments_change_the_setting(cx: &mut TestAppContext) {
     use crate::settings::{Appearance, ProseFont, TextSize};
     let (window, _) = open_settings(cx);
-    act(cx, window, |window, cx| window.click("prose-font-Duo", cx));
+    act(cx, window, |window, cx| {
+        window.click("prose-font-Charter", cx);
+    });
     act(cx, window, |window, cx| window.click("text-size-Huge", cx));
     act(cx, window, |window, cx| window.click("appearance-Dark", cx));
     cx.update(|cx| {
         let settings = cx.global::<Settings>();
-        assert_eq!(settings.prose_font, ProseFont::Duo);
+        assert_eq!(settings.prose_font, ProseFont::Charter);
         assert_eq!(settings.text_size, TextSize::Huge);
         assert_eq!(settings.appearance, Appearance::Dark);
     });

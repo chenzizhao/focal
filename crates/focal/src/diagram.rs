@@ -103,7 +103,7 @@ fn recolor(svg: &str, palette: &Palette) -> String {
     }
     let monospace = out.contains("monospace") || out.contains("Mono");
     let font = if monospace {
-        "iA Writer Mono S, Menlo, monospace"
+        "JetBrains Mono, Menlo, monospace"
     } else {
         "Helvetica Neue, Helvetica, Arial, sans-serif"
     };

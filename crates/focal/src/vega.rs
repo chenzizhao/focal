@@ -90,9 +90,7 @@ impl Engine {
 type FontData = (Vec<u8>, u32);
 
 /// Font data, regular and bold, for measuring Vega chart labels. Prefers
-/// Helvetica Neue on macOS, and
-/// falls back to the bundled iA Writer font so proportional advances work even
-/// when no system sans-serif font is installed.
+/// Helvetica Neue on macOS, and falls back to the bundled `JetBrains` Mono font.
 fn fonts() -> &'static [Option<FontData>; 2] {
     static FONTS: OnceLock<[Option<FontData>; 2]> = OnceLock::new();
     FONTS.get_or_init(|| {
@@ -100,8 +98,8 @@ fn fonts() -> &'static [Option<FontData>; 2] {
         let mut db = fontdb::Database::new();
         db.load_system_fonts();
         let bundled = [
-            crate::theme::FONTS[0].data, // iA Writer Quattro S Regular
-            crate::theme::FONTS[4].data, // iA Writer Duo S Bold
+            crate::theme::FONTS[0].data, // JetBrains Mono Regular
+            crate::theme::FONTS[2].data, // JetBrains Mono Bold
         ];
         [
             (fontdb::Weight::NORMAL, bundled[0]),

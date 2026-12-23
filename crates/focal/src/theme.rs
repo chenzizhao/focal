@@ -4,11 +4,9 @@ use crate::settings::{ColumnWidth, Settings, TextSize};
 use focal_core::analysis::Alert;
 use gpui_kit::{Hsla, SharedString, WindowAppearance, rgb, rgba};
 
-pub const PROSE_FONT: &str = "iA Writer Quattro S";
-pub const MONO_FONT: &str = "iA Writer Mono S";
-/// Bold prose. The static Quattro S Bold files report weight 400 in their
-/// OS/2 table, so GPUI cannot select them by weight; Duo S Bold reports 700.
-pub const BOLD_PROSE_FONT: &str = "iA Writer Duo S";
+pub const PROSE_FONT: &str = "JetBrains Mono";
+pub const MONO_FONT: &str = "JetBrains Mono";
+pub const BOLD_PROSE_FONT: &str = "JetBrains Mono";
 /// The text size, column width and typefaces chosen in the settings.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Typography {
@@ -233,70 +231,35 @@ pub struct Font {
     pub data: &'static [u8],
 }
 
-/// The iA Writer typefaces, loaded at launch and given to printed pages.
-pub const FONTS: [Font; 9] = [
+/// The bundled typefaces, loaded at launch and given to printed pages.
+pub const FONTS: [Font; 4] = [
     Font {
-        file: "iAWriterQuattroS-Regular.ttf",
-        family: "iA Writer Quattro S",
+        file: "JetBrainsMono-Regular.ttf",
+        family: "JetBrains Mono",
         bold: false,
         italic: false,
-        data: include_bytes!("../../../assets/fonts/iAWriterQuattroS-Regular.ttf"),
+        data: include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf"),
     },
     Font {
-        file: "iAWriterQuattroS-Italic.ttf",
-        family: "iA Writer Quattro S",
+        file: "JetBrainsMono-Italic.ttf",
+        family: "JetBrains Mono",
         bold: false,
         italic: true,
-        data: include_bytes!("../../../assets/fonts/iAWriterQuattroS-Italic.ttf"),
+        data: include_bytes!("../../../assets/fonts/JetBrainsMono-Italic.ttf"),
     },
     Font {
-        file: "iAWriterDuoS-Regular.ttf",
-        family: "iA Writer Duo S",
-        bold: false,
-        italic: false,
-        data: include_bytes!("../../../assets/fonts/iAWriterDuoS-Regular.ttf"),
-    },
-    Font {
-        file: "iAWriterDuoS-Italic.ttf",
-        family: "iA Writer Duo S",
-        bold: false,
-        italic: true,
-        data: include_bytes!("../../../assets/fonts/iAWriterDuoS-Italic.ttf"),
-    },
-    Font {
-        file: "iAWriterDuoS-Bold.ttf",
-        family: "iA Writer Duo S",
+        file: "JetBrainsMono-Bold.ttf",
+        family: "JetBrains Mono",
         bold: true,
         italic: false,
-        data: include_bytes!("../../../assets/fonts/iAWriterDuoS-Bold.ttf"),
+        data: include_bytes!("../../../assets/fonts/JetBrainsMono-Bold.ttf"),
     },
     Font {
-        file: "iAWriterDuoS-BoldItalic.ttf",
-        family: "iA Writer Duo S",
+        file: "JetBrainsMono-BoldItalic.ttf",
+        family: "JetBrains Mono",
         bold: true,
         italic: true,
-        data: include_bytes!("../../../assets/fonts/iAWriterDuoS-BoldItalic.ttf"),
-    },
-    Font {
-        file: "iAWriterMonoS-Regular.ttf",
-        family: "iA Writer Mono S",
-        bold: false,
-        italic: false,
-        data: include_bytes!("../../../assets/fonts/iAWriterMonoS-Regular.ttf"),
-    },
-    Font {
-        file: "iAWriterMonoS-Bold.ttf",
-        family: "iA Writer Mono S",
-        bold: true,
-        italic: false,
-        data: include_bytes!("../../../assets/fonts/iAWriterMonoS-Bold.ttf"),
-    },
-    Font {
-        file: "iAWriterMonoS-Italic.ttf",
-        family: "iA Writer Mono S",
-        bold: false,
-        italic: true,
-        data: include_bytes!("../../../assets/fonts/iAWriterMonoS-Italic.ttf"),
+        data: include_bytes!("../../../assets/fonts/JetBrainsMono-BoldItalic.ttf"),
     },
 ];
 

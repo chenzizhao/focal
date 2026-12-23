@@ -149,20 +149,14 @@ pub fn write_print_page(
     for font in &crate::theme::FONTS {
         let file = out.join(font.file);
         std::fs::write(&file, font.data)?;
-        let mut families = vec![font.family];
-        // Quattro has no bold of its own; the editor sets it in Duo's, too.
-        if font.bold && font.family == "iA Writer Duo S" {
-            families.push("iA Writer Quattro S");
-        }
-        for family in families {
-            let _ = writeln!(
-                faces,
-                "@font-face {{ font-family: \"{family}\"; src: url(\"file://{}\"); font-weight: {}; font-style: {}; }}",
-                file.display(),
-                if font.bold { "bold" } else { "normal" },
-                if font.italic { "italic" } else { "normal" },
-            );
-        }
+        let _ = writeln!(
+            faces,
+            "@font-face {{ font-family: \"{}\"; src: url(\"file://{}\"); font-weight: {}; font-style: {}; }}",
+            font.family,
+            file.display(),
+            if font.bold { "bold" } else { "normal" },
+            if font.italic { "italic" } else { "normal" },
+        );
     }
     let folder = sources.folder().unwrap_or(out);
     let body = html(text, sources, folder);

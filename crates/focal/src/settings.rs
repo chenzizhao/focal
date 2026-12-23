@@ -103,15 +103,13 @@ pub enum FocusUnit {
     Paragraph,
 }
 
-/// The typeface for prose. The iA Writer faces come with Focal; the others
-/// come with every Mac, and any installed family can be chosen as `Custom`.
+/// The typeface for prose. `JetBrains` Mono comes with Focal; the others come
+/// with every Mac, and any installed family can be chosen as `Custom`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ProseFont {
     #[default]
-    Quattro,
-    Duo,
-    Mono,
+    JetBrainsMono,
     Charter,
     Georgia,
     Palatino,
@@ -119,16 +117,13 @@ pub enum ProseFont {
     Helvetica,
     System,
     Menlo,
-    JetBrainsMono,
     /// An installed family, by name.
     Custom(String),
 }
 
 impl ProseFont {
-    pub const ALL: [Self; 11] = [
-        Self::Quattro,
-        Self::Duo,
-        Self::Mono,
+    pub const ALL: [Self; 8] = [
+        Self::JetBrainsMono,
         Self::Charter,
         Self::Georgia,
         Self::Palatino,
@@ -136,15 +131,12 @@ impl ProseFont {
         Self::Helvetica,
         Self::System,
         Self::Menlo,
-        Self::JetBrainsMono,
     ];
 
     /// The name people know the typeface by.
     pub fn name(&self) -> &str {
         match self {
-            Self::Quattro => "Quattro",
-            Self::Duo => "Duo",
-            Self::Mono => "Mono",
+            Self::JetBrainsMono => "JetBrains Mono",
             Self::Charter => "Charter",
             Self::Georgia => "Georgia",
             Self::Palatino => "Palatino",
@@ -152,7 +144,6 @@ impl ProseFont {
             Self::Helvetica => "Helvetica Neue",
             Self::System => "SF Pro",
             Self::Menlo => "Menlo",
-            Self::JetBrainsMono => "JetBrains Mono",
             Self::Custom(family) => family,
         }
     }
@@ -160,9 +151,6 @@ impl ProseFont {
     /// The font family GPUI draws it with.
     pub fn family(&self) -> SharedString {
         match self {
-            Self::Quattro => crate::theme::PROSE_FONT.into(),
-            Self::Duo => crate::theme::BOLD_PROSE_FONT.into(),
-            Self::Mono => crate::theme::MONO_FONT.into(),
             // The Mac's own San Francisco, which has no public family name.
             Self::System => ".SystemUIFont".into(),
             Self::Custom(family) => family.clone().into(),
@@ -176,7 +164,6 @@ impl ProseFont {
 #[serde(rename_all = "lowercase")]
 pub enum CodeFont {
     #[default]
-    IaMono,
     JetBrainsMono,
     Menlo,
     Monaco,
@@ -186,17 +173,10 @@ pub enum CodeFont {
 }
 
 impl CodeFont {
-    pub const ALL: [Self; 5] = [
-        Self::IaMono,
-        Self::JetBrainsMono,
-        Self::Menlo,
-        Self::Monaco,
-        Self::PtMono,
-    ];
+    pub const ALL: [Self; 4] = [Self::JetBrainsMono, Self::Menlo, Self::Monaco, Self::PtMono];
 
     pub fn name(&self) -> &str {
         match self {
-            Self::IaMono => "iA Writer Mono",
             Self::JetBrainsMono => "JetBrains Mono",
             Self::Menlo => "Menlo",
             Self::Monaco => "Monaco",
@@ -207,7 +187,6 @@ impl CodeFont {
 
     pub fn family(&self) -> SharedString {
         match self {
-            Self::IaMono => crate::theme::MONO_FONT.into(),
             Self::Custom(family) => family.clone().into(),
             other => SharedString::new(other.name()),
         }
@@ -1449,10 +1428,7 @@ mod tests {
         assert_eq!(settings.prose_font, ProseFont::Charter);
         assert_eq!(settings.code_font, CodeFont::Custom("MonoLisa".to_owned()));
         assert_eq!(settings.code_font.family().as_ref(), "MonoLisa");
-        assert_eq!(
-            CodeFont::default().family().as_ref(),
-            crate::theme::MONO_FONT
-        );
+        assert_eq!(CodeFont::default().family().as_ref(), "JetBrains Mono");
     }
 
     #[test]
