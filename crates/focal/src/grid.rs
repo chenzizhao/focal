@@ -2,7 +2,10 @@
 //! change rewrites the table's source through the buffer, and a whole cell
 //! edit undoes as one step.
 
-use focal_core::analysis::ColumnAlignment;
+pub use focal_core::table_ops::TableOpKind;
+use focal_core::table_ops::{
+    CellDirection, CellMove, CellPos, TableOpResult, apply_op, navigate_cell, set_cell,
+};
 use focal_core::{EditKind, TableModel, editing::Change};
 use gpui_kit::component::input::{InputEvent, InputState, Position};
 use gpui_kit::{AppContext as _, Context, Entity, Subscription, Window};
@@ -17,29 +20,6 @@ pub struct TableOp {
     pub row: usize,
     pub column: usize,
     pub op: TableOpKind,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TableOpKind {
-    InsertRowAbove,
-    InsertRowBelow,
-    DeleteRow,
-    InsertColumnLeft,
-    InsertColumnRight,
-    DeleteColumn,
-    AlignLeft,
-    AlignCenter,
-    AlignRight,
-    AlignNone,
-    MoveRowUp,
-    MoveRowDown,
-    MoveColumnLeft,
-    MoveColumnRight,
-    /// Move the row to this index, from a drag.
-    MoveRowTo(usize),
-    /// Move the column to this index, from a drag.
-    MoveColumnTo(usize),
-    EditAsMarkdown,
 }
 
 pub(crate) struct GridSession {
@@ -100,17 +80,15 @@ impl Editor {
 
     fn cell_changed(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         let Some(grid) = &self.grid else { return };
-        let (table, row, column, session) = (grid.table, grid.row, grid.column, grid.session);
+        let pos = CellPos {
+            table: grid.table,
+            row: grid.row,
+            column: grid.column,
+        };
+        let session = grid.session;
         let value = grid.input.read(cx).value().to_string();
         let analysis = self.snapshot.analysis.clone();
-        let Some(mut model) = TableModel::from_analysis(&analysis, self.text(), table) else {
-            return;
-        };
-        if model.cell(row, column) == value {
-            return;
-        }
-        model.set_cell(row, column, &value);
-        if let Some(change) = model.replace(&analysis, self.text(), table) {
+        if let Some(change) = set_cell(&analysis, self.text(), pos, &value) {
             self.apply_in_grid(&change, EditKind::Grid(session), cx);
         }
     }
@@ -142,43 +120,36 @@ impl Editor {
         }
     }
 
-    pub(crate) fn cell_exit(&mut self, _: &CellExit, window: &mut Window, cx: &mut Context<Self>) {
+    fn navigate_grid(&mut self, dir: CellDirection, window: &mut Window, cx: &mut Context<Self>) {
         let Some(grid) = &self.grid else { return };
-        let to = self.snapshot.analysis.tables[grid.table].range.end;
-        self.leave_grid(to, window, cx);
+        let pos = CellPos {
+            table: grid.table,
+            row: grid.row,
+            column: grid.column,
+        };
+        let analysis = self.snapshot.analysis.clone();
+        let Some((change, mv)) = navigate_cell(&analysis, self.text(), pos, dir) else {
+            return;
+        };
+        if let Some(change) = change {
+            self.apply_in_grid(&change, EditKind::Other, cx);
+        }
+        match mv {
+            CellMove::Edit(target) => {
+                self.edit_cell(target.table, target.row, target.column, window, cx);
+            }
+            CellMove::Leave { caret } => self.leave_grid(caret, window, cx),
+        }
+    }
+
+    pub(crate) fn cell_exit(&mut self, _: &CellExit, window: &mut Window, cx: &mut Context<Self>) {
+        self.navigate_grid(CellDirection::Exit, window, cx);
     }
 }
 
 impl Editor {
-    fn grid_model(&self) -> Option<(usize, usize, usize, TableModel)> {
-        let grid = self.grid.as_ref()?;
-        let model = TableModel::from_analysis(&self.snapshot.analysis, self.text(), grid.table)?;
-        Some((grid.table, grid.row, grid.column, model))
-    }
-
-    /// Adds an empty row at `at` and returns whether it worked.
-    fn add_row(&mut self, table: usize, at: usize, cx: &mut Context<Self>) -> bool {
-        let analysis = self.snapshot.analysis.clone();
-        let Some(mut model) = TableModel::from_analysis(&analysis, self.text(), table) else {
-            return false;
-        };
-        model.insert_row(at);
-        let Some(change) = model.replace(&analysis, self.text(), table) else {
-            return false;
-        };
-        self.apply_in_grid(&change, EditKind::Other, cx);
-        true
-    }
-
     pub(crate) fn cell_next(&mut self, _: &CellNext, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((table, row, column, model)) = self.grid_model() else {
-            return;
-        };
-        if column + 1 < model.column_count() {
-            self.edit_cell(table, row, column + 1, window, cx);
-        } else if row + 1 < model.rows.len() || self.add_row(table, row + 1, cx) {
-            self.edit_cell(table, row + 1, 0, window, cx);
-        }
+        self.navigate_grid(CellDirection::Next, window, cx);
     }
 
     pub(crate) fn cell_previous(
@@ -187,14 +158,7 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((table, row, column, model)) = self.grid_model() else {
-            return;
-        };
-        if column > 0 {
-            self.edit_cell(table, row, column - 1, window, cx);
-        } else if row > 0 {
-            self.edit_cell(table, row - 1, model.column_count() - 1, window, cx);
-        }
+        self.navigate_grid(CellDirection::Previous, window, cx);
     }
 
     pub(crate) fn cell_below(
@@ -203,48 +167,15 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((table, row, column, model)) = self.grid_model() else {
-            return;
-        };
-        if row + 1 < model.rows.len() || self.add_row(table, row + 1, cx) {
-            self.edit_cell(table, row + 1, column, window, cx);
-        }
+        self.navigate_grid(CellDirection::Below, window, cx);
     }
 
     pub(crate) fn cell_up(&mut self, _: &CellUp, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((table, row, column, _)) = self.grid_model() else {
-            return;
-        };
-        if row > 0 {
-            self.edit_cell(table, row - 1, column, window, cx);
-        } else {
-            let analysis = &self.snapshot.analysis;
-            let first = analysis.tables[table].lines.start;
-            let to = if first > 0 {
-                analysis.content_range(first - 1).end
-            } else {
-                0
-            };
-            self.leave_grid(to, window, cx);
-        }
+        self.navigate_grid(CellDirection::Up, window, cx);
     }
 
     pub(crate) fn cell_down(&mut self, _: &CellDown, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((table, row, column, model)) = self.grid_model() else {
-            return;
-        };
-        if row + 1 < model.rows.len() {
-            self.edit_cell(table, row + 1, column, window, cx);
-        } else {
-            let analysis = &self.snapshot.analysis;
-            let after = analysis.tables[table].lines.end;
-            let to = if after < analysis.line_count() {
-                analysis.content_range(after).start
-            } else {
-                self.text().len()
-            };
-            self.leave_grid(to, window, cx);
-        }
+        self.navigate_grid(CellDirection::Down, window, cx);
     }
 
     pub(crate) fn table_op(
@@ -253,75 +184,30 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        use TableOpKind::*;
         // Close the cell first: its row and column may hold another cell once
         // the table changes shape.
         self.close_cell(window, cx);
-        let (table, row, column) = (action.table, action.row, action.column);
-        if action.op == EditAsMarkdown {
-            self.table_source = Some(table);
-            let start = self.snapshot.analysis.tables[table].range.start;
-            window.focus(&self.focus_handle, cx);
-            self.move_to(start, cx);
-            return;
-        }
+        let pos = CellPos {
+            table: action.table,
+            row: action.row,
+            column: action.column,
+        };
         let analysis = self.snapshot.analysis.clone();
-        let Some(mut model) = TableModel::from_analysis(&analysis, self.text(), table) else {
+        let Some(result) = apply_op(&analysis, self.text(), pos, action.op) else {
             return;
         };
-        let (mut row, mut column) = (row, column);
-        match action.op {
-            InsertRowAbove => model.insert_row(row.max(1)),
-            InsertRowBelow => {
-                model.insert_row(row + 1);
-                row += 1;
+        match result {
+            TableOpResult::EditAsMarkdown { table, caret } => {
+                self.table_source = Some(table);
+                window.focus(&self.focus_handle, cx);
+                self.move_to(caret, cx);
             }
-            DeleteRow => {
-                model.delete_row(row);
-                row = row.saturating_sub(1).max(usize::from(model.rows.len() > 1));
+            TableOpResult::Updated { change, focus } => {
+                if let Some(change) = change {
+                    self.apply_in_grid(&change, EditKind::Other, cx);
+                }
+                self.edit_cell(focus.table, focus.row, focus.column, window, cx);
             }
-            InsertColumnLeft => model.insert_column(column),
-            InsertColumnRight => {
-                model.insert_column(column + 1);
-                column += 1;
-            }
-            DeleteColumn => {
-                model.delete_column(column);
-                column = column.min(model.column_count() - 1);
-            }
-            AlignLeft => model.set_alignment(column, ColumnAlignment::Left),
-            AlignCenter => model.set_alignment(column, ColumnAlignment::Center),
-            AlignRight => model.set_alignment(column, ColumnAlignment::Right),
-            AlignNone => model.set_alignment(column, ColumnAlignment::None),
-            MoveRowUp => {
-                model.move_row(row, row.saturating_sub(1));
-                row = row.saturating_sub(1).max(1);
-            }
-            MoveRowDown => {
-                model.move_row(row, row + 1);
-                row = (row + 1).min(model.rows.len() - 1);
-            }
-            MoveColumnLeft => {
-                model.move_column(column, column.saturating_sub(1));
-                column = column.saturating_sub(1);
-            }
-            MoveColumnRight => {
-                model.move_column(column, column + 1);
-                column = (column + 1).min(model.column_count() - 1);
-            }
-            MoveRowTo(to) => {
-                model.move_row(row, to);
-                row = to.clamp(1, model.rows.len().saturating_sub(1).max(1));
-            }
-            MoveColumnTo(to) => {
-                model.move_column(column, to);
-                column = to.min(model.column_count() - 1);
-            }
-            EditAsMarkdown => {}
         }
-        if let Some(change) = model.replace(&analysis, self.text(), table) {
-            self.apply_in_grid(&change, EditKind::Other, cx);
-        }
-        self.edit_cell(table, row, column, window, cx);
     }
 }

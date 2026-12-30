@@ -4,8 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
-use focal_core::analysis::{InlineStyle, LineKind};
 use focal_core::paste;
+use focal_core::status::{pastes_plain_at, resolve_paste};
 use gpui_kit::{
     AnyElement, App, ClipboardEntry, Context, DragMoveEvent, ExternalPaths,
     InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _,
@@ -36,7 +36,7 @@ impl Editor {
             return;
         }
         if let Some(plain) = item.text() {
-            let text = self.pasted_text(plain);
+            let text = self.pasted_text(&plain);
             self.insert(&text, EditKind::Other, cx);
         } else if let Some(image) = item.entries().iter().find_map(|entry| match entry {
             ClipboardEntry::Image(image) => Some(image),
@@ -59,49 +59,35 @@ impl Editor {
 
     /// What pasting `plain` inserts here: a link over selected text, the
     /// pasteboard's rich text as Markdown in prose, or `plain` itself.
-    fn pasted_text(&self, plain: String) -> String {
-        if self.pastes_plain_here() {
-            return plain;
-        }
-        let selected = &self.text()[self.selection.clone()];
-        if !selected.is_empty() && !selected.contains('\n') && paste::is_url(&plain) {
-            return paste::link_over(selected, &plain);
-        }
-        crate::platform::pasteboard_html()
-            .and_then(|html| paste::html_to_markdown(&html, &plain))
-            .unwrap_or(plain)
+    fn pasted_text(&self, plain: &str) -> String {
+        let head = self.head();
+        let line = self.snapshot.analysis.lines.line_of(head);
+        let html = (!self.pastes_plain_here())
+            .then(crate::platform::pasteboard_html)
+            .flatten();
+        resolve_paste(
+            &self.snapshot.analysis,
+            &self.snapshot.views[line],
+            self.text(),
+            self.selection.clone(),
+            head,
+            self.grid.is_some(),
+            plain,
+            html.as_deref(),
+        )
     }
 
     /// Whether the caret is where Markdown would be taken literally: a table
     /// cell, a code block, math, front matter, HTML, or inline code.
     fn pastes_plain_here(&self) -> bool {
-        if self.grid.is_some() {
-            return true;
-        }
         let head = self.head();
-        let analysis = &self.snapshot.analysis;
-        let line = analysis.lines.line_of(head);
-        if !matches!(
-            analysis.info(line).kind,
-            LineKind::Text | LineKind::Heading(_)
-        ) {
-            return true;
-        }
-        let view = &self.snapshot.views[line];
-        let at = view.map.to_display(head);
-        let style_at = |offset: usize| {
-            let mut start = 0;
-            view.runs.iter().find_map(|run| {
-                let end = start + run.len;
-                let found = (start <= offset && offset < end).then_some(run.style);
-                start = end;
-                found
-            })
-        };
-        let literal = |style: Option<InlineStyle>| {
-            style.is_some_and(|s| s.contains(InlineStyle::CODE) || s.contains(InlineStyle::MATH))
-        };
-        at > 0 && literal(style_at(at - 1)) && literal(style_at(at))
+        let line = self.snapshot.analysis.lines.line_of(head);
+        pastes_plain_at(
+            &self.snapshot.analysis,
+            &self.snapshot.views[line],
+            head,
+            self.grid.is_some(),
+        )
     }
 
     /// The document's folder and its images folder, or `None` for an

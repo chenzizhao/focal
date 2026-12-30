@@ -4,11 +4,13 @@
 
 use std::fs;
 use std::io::ErrorKind;
+use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use anyhow::{Context as _, Result};
-use focal_core::encoding::{self, Encoding, Format};
+use focal_core::codec::DocumentState;
+use focal_core::encoding::{self, Format};
 
 /// What the file looked like when Focal last read or wrote it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,30 +34,42 @@ pub struct Document {
     /// `None` for an untitled document, such as text piped into `focal`.
     pub path: Option<PathBuf>,
     pub stamp: Option<Stamp>,
-    /// The buffer version that matches the file on disk.
-    pub saved_version: u64,
-    /// How the file stores its text.
-    pub format: Format,
-    /// Something the last save had to change, to tell the user.
-    pub notice: Option<String>,
+    /// Encoding, dirty-tracking, and save-notice state.
+    pub state: DocumentState,
+}
+
+impl Deref for Document {
+    type Target = DocumentState;
+
+    fn deref(&self) -> &Self::Target {
+        &self.state
+    }
+}
+
+impl DerefMut for Document {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.state
+    }
 }
 
 impl Document {
     /// Opens `path`. A missing file opens empty and is created on first save.
     pub fn open(path: PathBuf) -> Result<(Self, String)> {
-        let (text, format) = match read(&path) {
-            Ok(read) => read,
-            Err(error) if is_not_found(&error) => (String::new(), Format::default()),
-            Err(error) => return Err(error),
+        let (state, text) = match fs::read(&path) {
+            Ok(bytes) => DocumentState::from_bytes(&bytes),
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                (DocumentState::untitled(), String::new())
+            }
+            Err(error) => {
+                return Err(error).with_context(|| format!("reading {}", path.display()));
+            }
         };
         let stamp = Stamp::of(&path);
         Ok((
             Self {
                 path: Some(path),
                 stamp,
-                saved_version: 0,
-                format,
-                notice: None,
+                state,
             },
             text,
         ))
@@ -65,22 +79,18 @@ impl Document {
         Self {
             path: None,
             stamp: None,
-            saved_version: 0,
-            format: Format {
-                encoding: Encoding::Utf8,
-                bom: false,
-                cr_only: false,
-            },
-            notice: None,
+            state: DocumentState::untitled(),
         }
     }
 
     /// An untitled document whose text is in no file yet, such as text
     /// piped into `focal`: unsaved from the start.
     pub const fn unsaved() -> Self {
-        let mut document = Self::untitled();
-        document.saved_version = u64::MAX;
-        document
+        Self {
+            path: None,
+            stamp: None,
+            state: DocumentState::unsaved(),
+        }
     }
 
     pub fn title(&self) -> String {
@@ -94,22 +104,10 @@ impl Document {
         let Some(path) = &self.path else {
             return Ok(());
         };
-        let bytes = if let Some(bytes) = encoding::encode(text, &self.format) {
-            bytes
-        } else {
-            let name = self.format.name().unwrap_or("its encoding");
-            self.notice = Some(format!(
-                "Saved as UTF-8: {name} cannot hold every character of the text."
-            ));
-            self.format = Format {
-                cr_only: self.format.cr_only,
-                ..Format::default()
-            };
-            encoding::encode(text, &self.format).unwrap_or_else(|| text.as_bytes().to_vec())
-        };
+        let bytes = self.state.encode_for_save(text);
         write_replacing(path, &bytes).with_context(|| format!("writing {}", path.display()))?;
         self.stamp = Stamp::of(path);
-        self.saved_version = version;
+        self.state.mark_saved(version);
         Ok(())
     }
 }
@@ -193,12 +191,6 @@ pub fn watch(path: &Path) -> Result<(notify::RecommendedWatcher, async_channel::
 pub fn read(path: &Path) -> Result<(String, Format)> {
     let bytes = fs::read(path).with_context(|| format!("reading {}", path.display()))?;
     Ok(encoding::decode(&bytes))
-}
-
-fn is_not_found(error: &anyhow::Error) -> bool {
-    error
-        .downcast_ref::<std::io::Error>()
-        .is_some_and(|error| error.kind() == ErrorKind::NotFound)
 }
 
 #[cfg(test)]

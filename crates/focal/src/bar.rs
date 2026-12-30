@@ -125,21 +125,7 @@ type ButtonSpec = (
 );
 
 /// What is in effect at the caret, which the buttons show.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Active {
-    pub styles: InlineStyle,
-    /// The kind of list item the caret is in, if any.
-    pub list: Option<ListKind>,
-    pub quote: bool,
-    pub focus: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ListKind {
-    Bullets,
-    Numbers,
-    Task,
-}
+pub use focal_core::status::{ActiveList as ListKind, ActiveStyles as Active};
 
 /// The buttons after the heading level, in groups: inline styles, blocks,
 /// inserts and focus mode.

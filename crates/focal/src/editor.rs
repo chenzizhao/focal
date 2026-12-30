@@ -4,7 +4,6 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -14,7 +13,8 @@ use focal_core::analysis::{InlineStyle, LineKind};
 use focal_core::blocks::{block_image, diagram_blocks, math_blocks};
 use focal_core::display::{Run, mark_runs, prose_ranges};
 use focal_core::focus::Focus;
-use focal_core::text_stats::{reading_minutes, word_count};
+use focal_core::rows::{RowLayout, build_rows, row_keys};
+use focal_core::status::status_summary;
 use focal_core::{
     Analysis, Bias, Buffer, Caret, EditKind, LineView, analyze, editing, line_view, range_view,
 };
@@ -162,17 +162,7 @@ pub(crate) enum AfterSave {
 }
 
 /// What the bottom bar shows about the document and the caret.
-pub(crate) struct BarState {
-    /// How the file is stored, when it is not plain UTF-8.
-    pub storage: Option<String>,
-    /// The caret line's heading level, 0 for a paragraph.
-    pub heading: u8,
-    pub words: usize,
-    pub selected_words: usize,
-    pub minutes: usize,
-    /// What is in effect at the caret, which the buttons show.
-    pub active: crate::bar::Active,
-}
+pub(crate) type BarState = focal_core::status::StatusSummary;
 
 /// Replaces a misspelled word, chosen from the spelling menu.
 #[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
@@ -315,37 +305,7 @@ pub fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// A list row: one source line, or a whole table shown as a grid.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Row {
-    Line(usize),
-    Table(usize),
-    Island(Island),
-}
-
-/// A block drawn in place of its source lines while the caret is elsewhere.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct Island {
-    pub kind: IslandKind,
-    /// Its source lines, `start..end`.
-    pub start: usize,
-    pub end: usize,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum IslandKind {
-    FrontMatter,
-    /// An image alone on its line.
-    Image,
-    /// Display math alone on its lines.
-    Math,
-    /// A table-of-contents marker such as `[TOC]`.
-    Toc,
-    /// A table written in HTML.
-    HtmlTable,
-    /// A fenced diagram code block.
-    Diagram,
-}
+pub(crate) use focal_core::rows::{FoldTitle, Island, IslandKind, Row};
 
 /// Everything derived from the text and caret, rebuilt after each change.
 #[derive(Default)]
@@ -366,15 +326,6 @@ pub(crate) struct Snapshot {
     keys: Vec<u64>,
     /// What focus mode keeps bright; everything else is dimmed.
     focus: Option<Focus>,
-}
-
-/// A fold's title line as drawn: whether it is folded, the lines it hides,
-/// and its key for remembering the state.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-struct FoldTitle {
-    folded: bool,
-    body: Range<usize>,
-    key: String,
 }
 
 /// Where a row was drawn in the last frame, for hit testing and caret moves.
@@ -1273,7 +1224,7 @@ impl Editor {
     }
 
     fn dirty(&self) -> bool {
-        self.buffer.version() != self.document.saved_version
+        self.document.is_dirty(self.buffer.version())
     }
 
     // ---- Snapshot ------------------------------------------------------
@@ -1293,70 +1244,15 @@ impl Editor {
     }
 
     /// The rows of the list: lines, tables and islands, and each line's row.
-    fn rows(
-        &self,
-        analysis: &Analysis,
-        text: &str,
-        line_count: usize,
-        head: usize,
-    ) -> (Vec<Row>, Vec<usize>, HashMap<usize, FoldTitle>) {
-        let islands = crate::islands::islands(analysis, text);
-        let head_line = analysis.lines.line_of(head);
-        let folds: HashMap<usize, FoldTitle> = focal_core::blocks::folds(analysis, text)
-            .into_iter()
-            .map(|fold| {
-                let folded = self
-                    .fold_overrides
-                    .get(&fold.key)
-                    .copied()
-                    .unwrap_or(fold.folded);
-                let title = FoldTitle {
-                    folded,
-                    body: fold.body,
-                    key: fold.key,
-                };
-                (fold.title, title)
-            })
-            .collect();
-        let mut rows = Vec::with_capacity(line_count);
-        let mut line_rows = Vec::with_capacity(line_count);
-        let mut line = 0;
-        while line < line_count {
-            // A folded body is hidden unless the caret is in it.
-            if let Some((&title, fold)) = folds.iter().find(|(_, fold)| {
-                fold.folded && fold.body.start == line && !fold.body.contains(&head_line)
-            }) {
-                let title_row = line_rows.get(title).copied().unwrap_or(rows.len());
-                for _ in fold.body.clone() {
-                    line_rows.push(title_row);
-                }
-                line = fold.body.end;
-                continue;
-            }
-            if let Some(island) = islands.iter().find(|island| island.start == line)
-                && !(island.start..island.end).contains(&head_line)
-            {
-                for _ in island.start..island.end {
-                    line_rows.push(rows.len());
-                }
-                rows.push(Row::Island(*island));
-                line = island.end;
-            } else if let LineKind::Table(table) = analysis.info(line).kind
-                && self.table_source != Some(table)
-            {
-                let lines = analysis.tables[table].lines.clone();
-                for _ in lines.clone() {
-                    line_rows.push(rows.len());
-                }
-                rows.push(Row::Table(table));
-                line = lines.end;
-            } else {
-                line_rows.push(rows.len());
-                rows.push(Row::Line(line));
-                line += 1;
-            }
-        }
-        (rows, line_rows, folds)
+    fn rows(&self, analysis: &Analysis, text: &str, head: usize) -> RowLayout {
+        build_rows(
+            analysis,
+            text,
+            head,
+            &self.fold_overrides,
+            self.table_source,
+            crate::diagram::can_draw,
+        )
     }
 
     fn refresh(&mut self) {
@@ -1382,39 +1278,14 @@ impl Editor {
             .map(|line| Rc::new(line_view(&analysis, text, line, Some(&caret))))
             .collect();
 
-        let (rows, line_rows, folds) = self.rows(&analysis, text, views.len(), head);
+        let RowLayout {
+            rows,
+            line_rows,
+            folds,
+        } = self.rows(&analysis, text, head);
 
         let focus = self.focus(&analysis, text);
-        let keys: Vec<u64> = rows
-            .iter()
-            .map(|row| {
-                let mut hasher = DefaultHasher::new();
-                row.hash(&mut hasher);
-                match *row {
-                    Row::Line(line) => {
-                        views[line].text.hash(&mut hasher);
-                        views[line].runs.hash(&mut hasher);
-                        analysis
-                            .info(line)
-                            .hash_from(analysis.lines.range(line).start, &mut hasher);
-                        focus
-                            .as_ref()
-                            .map(|f| f.lines.contains(&line).then_some(&f.sentence))
-                            .hash(&mut hasher);
-                        folds.get(&line).hash(&mut hasher);
-                    }
-                    Row::Table(table) => {
-                        text[analysis.tables[table].range.clone()].hash(&mut hasher);
-                    }
-                    Row::Island(island) => {
-                        let start = analysis.lines.range(island.start).start;
-                        let end = analysis.lines.range(island.end - 1).end;
-                        text[start..end].hash(&mut hasher);
-                    }
-                }
-                hasher.finish()
-            })
-            .collect();
+        let keys = row_keys(&rows, &analysis, text, &views, focus.as_ref(), &folds);
 
         let changed = splice_changed_rows(&self.list, &self.snapshot.keys, &keys);
 
@@ -2235,12 +2106,7 @@ impl Editor {
     /// How the file is stored, when it is not plain UTF-8: its encoding and
     /// classic Mac line endings.
     pub(crate) fn storage_note(&self) -> Option<String> {
-        let format = &self.document.format;
-        let notes: Vec<&str> = [format.name(), format.cr_only.then_some("CR line endings")]
-            .into_iter()
-            .flatten()
-            .collect();
-        (!notes.is_empty()).then(|| notes.join(" · "))
+        self.document.storage_note()
     }
 
     pub(crate) const fn focus_mode(&self) -> bool {
@@ -2248,60 +2114,26 @@ impl Editor {
     }
 
     pub(crate) fn bar_state(&self) -> BarState {
-        let analysis = &self.snapshot.analysis;
-        let line = analysis.lines.line_of(self.head());
-        let heading = match analysis.info(line).kind {
-            LineKind::Heading(level) => level,
-            _ => 0,
-        };
         let version = self.snapshot.version;
-        let words = match self.word_count.get() {
-            Some((cached, words)) if Some(cached) == version => words,
-            _ => {
-                let words = word_count(self.text());
-                if let Some(version) = version {
-                    self.word_count.set(Some((version, words)));
-                }
-                words
-            }
-        };
-        BarState {
-            storage: self.storage_note(),
-            heading,
-            words,
-            selected_words: word_count(&self.text()[self.selection.clone()]),
-            minutes: reading_minutes(words),
-            active: self.active_at_caret(),
+        let cached_words = self
+            .word_count
+            .get()
+            .and_then(|(cached, words)| (Some(cached) == version).then_some(words));
+        let summary = status_summary(
+            &self.snapshot.analysis,
+            self.text(),
+            self.selection.clone(),
+            self.head(),
+            self.focus_mode,
+            self.storage_note(),
+            cached_words,
+        );
+        if cached_words.is_none()
+            && let Some(version) = version
+        {
+            self.word_count.set(Some((version, summary.words)));
         }
-    }
-
-    /// The inline styles and the block around the caret, and focus mode.
-    fn active_at_caret(&self) -> crate::bar::Active {
-        use focal_core::analysis::{ListMarker, PrefixLevel};
-        let analysis = &self.snapshot.analysis;
-        let info = analysis.info(analysis.lines.line_of(self.head()));
-        let mut active = crate::bar::Active {
-            styles: analysis.styles_at(self.head()),
-            quote: info.quote_depth > 0,
-            focus: self.focus_mode,
-            ..crate::bar::Active::default()
-        };
-        let marker = info
-            .prefix
-            .levels
-            .iter()
-            .rev()
-            .find_map(|level| match level {
-                PrefixLevel::List(marker) => Some(marker),
-                PrefixLevel::Quote(_) | PrefixLevel::Block(_) => None,
-            });
-        active.list = match marker {
-            Some(Some(ListMarker::Bullet)) => Some(crate::bar::ListKind::Bullets),
-            Some(Some(ListMarker::Ordered(_))) => Some(crate::bar::ListKind::Numbers),
-            Some(Some(ListMarker::Task { .. })) => Some(crate::bar::ListKind::Task),
-            Some(None) | None => None,
-        };
-        active
+        summary
     }
 
     fn toggle_focus_mode(&mut self, _: &ToggleFocusMode, _: &mut Window, cx: &mut Context<Self>) {
@@ -2513,7 +2345,7 @@ impl Editor {
                     .update_in(cx, |this, window, cx| {
                         this.discard_draft();
                         // Nothing of it is to be kept: let it go quietly.
-                        this.document.saved_version = this.buffer.version();
+                        this.document.mark_saved(this.buffer.version());
                         this.conflict = false;
                         this.save_failed = false;
                         Self::then(after, window, cx);
@@ -2744,7 +2576,7 @@ impl Editor {
         match document::read(path) {
             Ok((text, _)) if text == self.text() => {
                 self.document.stamp = stamp;
-                self.document.saved_version = self.buffer.version();
+                self.document.mark_saved(self.buffer.version());
                 false
             }
             Ok(_) => true,
@@ -2820,7 +2652,7 @@ impl Editor {
         self.buffer.replace_all(text, selection.clone());
         self.selection = selection;
         self.document.stamp = stamp;
-        self.document.saved_version = self.buffer.version();
+        self.document.mark_saved(self.buffer.version());
         self.conflict = false;
         self.save_task = None;
         self.recompute_changes(true);

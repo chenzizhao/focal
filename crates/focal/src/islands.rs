@@ -11,7 +11,6 @@ use focal_core::Analysis;
 use focal_core::analysis::Alert;
 use focal_core::blocks::{
     DiagramLanguage, block_image, diagram_blocks, front_matter, html_tables, math_blocks,
-    toc_blocks,
 };
 use focal_core::links;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -38,61 +37,9 @@ pub(crate) type DiagramKey = (
 const FIND_LIMIT: usize = 20_000;
 
 /// The islands of this version of the text.
+#[allow(dead_code)]
 pub(crate) fn islands(analysis: &Analysis, text: &str) -> Vec<Island> {
-    let mut islands = Vec::new();
-    if let Some(matter) = front_matter(analysis, text) {
-        islands.push(Island {
-            kind: IslandKind::FrontMatter,
-            start: matter.lines.start,
-            end: matter.lines.end,
-        });
-    }
-    for block in diagram_blocks(analysis, text)
-        .into_iter()
-        .filter(|block| diagram::can_draw(block.language))
-    {
-        islands.push(Island {
-            kind: IslandKind::Diagram,
-            start: block.lines.start,
-            end: block.lines.end,
-        });
-    }
-    for block in math_blocks(analysis, text) {
-        islands.push(Island {
-            kind: IslandKind::Math,
-            start: block.lines.start,
-            end: block.lines.end,
-        });
-    }
-    for table in html_tables(analysis, text) {
-        islands.push(Island {
-            kind: IslandKind::HtmlTable,
-            start: table.lines.start,
-            end: table.lines.end,
-        });
-    }
-    for lines in toc_blocks(analysis, text) {
-        islands.push(Island {
-            kind: IslandKind::Toc,
-            start: lines.start,
-            end: lines.end,
-        });
-    }
-    // Only lines that hold an image can be image islands.
-    for line in analysis
-        .images
-        .iter()
-        .map(|image| analysis.lines.line_of(image.range.start))
-    {
-        if block_image(analysis, text, line).is_some() {
-            islands.push(Island {
-                kind: IslandKind::Image,
-                start: line,
-                end: line + 1,
-            });
-        }
-    }
-    islands
+    focal_core::rows::islands(analysis, text, diagram::can_draw)
 }
 
 /// A formula's typesetting, by its TeX.
