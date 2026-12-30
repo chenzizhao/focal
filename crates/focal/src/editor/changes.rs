@@ -289,7 +289,7 @@ impl Editor {
 
     #[cfg(test)]
     pub(crate) fn load_theirs_for_test(&mut self, text: &str, cx: &mut Context<Self>) {
-        let format = self.document.format;
+        let format = self.session.document().format;
         self.load_theirs(text, format, None, cx);
     }
 

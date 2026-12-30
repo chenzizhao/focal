@@ -16,7 +16,8 @@ use focal_core::focus::Focus;
 use focal_core::rows::{RowLayout, build_rows, row_keys};
 use focal_core::status::status_summary;
 use focal_core::{
-    Analysis, Bias, Buffer, Caret, EditKind, LineView, analyze, editing, line_view, range_view,
+    Analysis, Bias, Caret, Command, EditKind, EditOutcome, EditorSession, LineView, editing,
+    line_view, range_view,
 };
 use focal_core::{find, links};
 use gpui_kit::accesskit::{ActionData, TextSelection};
@@ -368,12 +369,9 @@ enum Hit {
 #[allow(clippy::struct_excessive_bools)]
 pub struct Editor {
     pub(crate) focus_handle: FocusHandle,
-    buffer: Buffer,
+    pub(crate) session: EditorSession,
     document: Document,
     pub(crate) snapshot: Snapshot,
-    pub(crate) selection: Range<usize>,
-    reversed: bool,
-    marked: Option<Range<usize>>,
     goal_x: Option<Pixels>,
     selecting: Option<(Granularity, Range<usize>)>,
     list: ListState,
@@ -385,8 +383,6 @@ pub struct Editor {
     /// measured only once laid out, so one reveal can fall short.
     reveal_frames: u8,
     pub(crate) painted: Rc<RefCell<Vec<PaintedRow>>>,
-    focus_mode: bool,
-    focus_unit: FocusUnit,
     pub(crate) typography: Typography,
     /// Keep the caret's line centered in focus mode.
     typewriter: bool,
@@ -453,8 +449,6 @@ pub struct Editor {
     /// The table cell being edited, if any.
     pub(crate) grid: Option<crate::grid::GridSession>,
     pub(crate) next_grid_session: u64,
-    /// A table shown as Markdown source until the caret leaves it.
-    pub(crate) table_source: Option<usize>,
     /// The size, relative to their drawn size, at which math and diagram
     /// SVGs are written. GPUI rasterizes SVG images at twice their size and
     /// shrinks them on the GPU, which drops hairlines (a minus sign in a
@@ -462,14 +456,6 @@ pub struct Editor {
     pub(crate) pixel_scale: f32,
     /// The draft file keeping this untitled document's text, if any.
     draft: Option<PathBuf>,
-    /// Folds opened or closed by hand, by their key; the rest are as written.
-    fold_overrides: HashMap<String, bool>,
-    /// What the find bar searches for.
-    query: Option<String>,
-    /// The query's matches in the current text, and the text version and
-    /// query they were found for.
-    found: Rc<[Range<usize>]>,
-    found_for: Option<(u64, String)>,
     /// While files are dragged over: what dropping them does, and where.
     drop_hint: Option<(String, Point<Pixels>)>,
     /// Mark filler words, clichés and redundancies; color these parts of
@@ -495,6 +481,13 @@ pub struct Editor {
     changes: Rc<focal_core::diff::Changes>,
 }
 
+const fn core_focus_unit(unit: FocusUnit) -> focal_core::FocusUnit {
+    match unit {
+        FocusUnit::Paragraph => focal_core::FocusUnit::Paragraph,
+        FocusUnit::Sentence => focal_core::FocusUnit::Sentence,
+    }
+}
+
 impl Editor {
     #[allow(clippy::too_many_lines)]
     pub fn new(
@@ -514,14 +507,14 @@ impl Editor {
         cx.observe_global::<Settings>(Self::settings_changed)
             .detach();
         let fold_overrides = remembered_folds(&document, cx);
+        let mut session = EditorSession::from_text(text, document.state.clone());
+        session.set_focus_unit(core_focus_unit(settings.focus_unit));
+        session.set_fold_overrides(fold_overrides);
         let mut editor = Self {
             focus_handle: cx.focus_handle(),
-            buffer: Buffer::new(text),
+            session,
             document,
             snapshot: Snapshot::default(),
-            selection: 0..0,
-            reversed: false,
-            marked: None,
             goal_x: None,
             selecting: None,
             list: ListState::new(0, ListAlignment::Top, px(600.)),
@@ -529,8 +522,6 @@ impl Editor {
             table_scrolls: RefCell::default(),
             reveal_cell: Cell::new(false),
             painted: Rc::default(),
-            focus_mode: false,
-            focus_unit: settings.focus_unit,
             typography: Typography::new(&settings),
             typewriter: settings.typewriter,
             center_frames: 0,
@@ -569,13 +560,8 @@ impl Editor {
             link_files: std::sync::Arc::from([]),
             printing: None,
             writing_tools: Self::listen_to_writing_tools(window, cx),
-            table_source: None,
             pixel_scale: 1.,
             draft: None,
-            fold_overrides,
-            query: None,
-            found: Rc::default(),
-            found_for: None,
             drop_hint: None,
             style_check: settings.style_check,
             syntax_highlight: settings.syntax_highlight.clone(),
@@ -614,7 +600,7 @@ impl Editor {
         // A document opens at its body, past any front matter.
         let body = editor.body_start();
         if body > 0 {
-            editor.selection = body..body;
+            editor.session.set_selection(body..body, false);
             editor.refresh();
         }
         editor.watch_document(cx);
@@ -823,10 +809,11 @@ impl Editor {
             crate::writing_tools::withdraw(owner);
             return;
         }
-        let range = if self.selection.is_empty() {
+        let selection = self.selection();
+        let range = if selection.is_empty() {
             0..self.text().len()
         } else {
-            self.selection.clone()
+            selection
         };
         let text = &self.text()[range.clone()];
         if crate::writing_tools::offers(owner, &range, text) {
@@ -867,17 +854,18 @@ impl Editor {
 
     /// Copies the selection, or the whole document, as HTML and as text.
     fn copy_html(&mut self, _: &CopyHtml, _: &mut Window, cx: &mut Context<Self>) {
-        let text = if self.selection.is_empty() {
+        let selection = self.selection();
+        let text = if selection.is_empty() {
             self.text().to_owned()
         } else {
-            self.text()[self.selection.clone()].to_owned()
+            self.text()[selection.clone()].to_owned()
         };
         let sources = self.sources();
         let plain = text.clone();
         let html = cx
             .background_executor()
             .spawn(async move { crate::export::pasteboard_html(&text, &sources) });
-        let what = if self.selection.is_empty() {
+        let what = if selection.is_empty() {
             "Copied the document as HTML"
         } else {
             "Copied the selection as HTML"
@@ -990,7 +978,7 @@ impl Editor {
     /// first reference. Returns whether `offset` was on either.
     /// Moves the caret to `offset`, which "back" returns from.
     pub(crate) fn jump_to(&mut self, offset: usize, cx: &mut Context<Self>) {
-        let from = self.selection.clone();
+        let from = self.selection();
         self.move_to(offset, cx);
         cx.emit(EditorEvent::Jumped(from));
     }
@@ -1027,7 +1015,7 @@ impl Editor {
                 .map(|definition| definition.body.start)
         };
         if let Some(at) = target {
-            let from = self.selection.clone();
+            let from = self.selection();
             self.move_to(at, cx);
             cx.emit(EditorEvent::Jumped(from));
         }
@@ -1120,12 +1108,7 @@ impl Editor {
 
     /// Selects `range`, clamped to the text, as "back" does.
     pub(crate) fn select(&mut self, range: Range<usize>, cx: &mut Context<Self>) {
-        // A position kept from before the file changed may fall inside a
-        // character now.
-        let text = self.text();
-        self.selection =
-            floor_char_boundary(text, range.start)..floor_char_boundary(text, range.end);
-        self.reversed = false;
+        self.session.set_selection(range, false);
         self.after_selection(cx);
     }
 
@@ -1193,13 +1176,12 @@ impl Editor {
         self.save_now(cx)
     }
 
-    #[cfg(test)]
     pub(crate) fn selection(&self) -> Range<usize> {
-        self.selection.clone()
+        self.session.selection()
     }
 
     pub(crate) fn text(&self) -> &str {
-        self.buffer.text()
+        self.session.text()
     }
 
     /// Whether the placeholder shows: an empty untitled document.
@@ -1208,40 +1190,18 @@ impl Editor {
     }
 
     const fn head(&self) -> usize {
-        if self.reversed {
-            self.selection.start
-        } else {
-            self.selection.end
-        }
+        self.session.head()
     }
 
     const fn tail(&self) -> usize {
-        if self.reversed {
-            self.selection.end
-        } else {
-            self.selection.start
-        }
+        self.session.tail()
     }
 
-    fn dirty(&self) -> bool {
-        self.document.is_dirty(self.buffer.version())
+    const fn dirty(&self) -> bool {
+        self.session.is_dirty()
     }
 
     // ---- Snapshot ------------------------------------------------------
-
-    /// Rebuilds analysis, line views and rows, and tells the list which rows
-    /// changed so the others keep their measured heights and scroll position.
-    /// What focus mode keeps bright around the caret, if it is on.
-    fn focus(&self, analysis: &Analysis, text: &str) -> Option<Focus> {
-        self.focus_mode.then(|| {
-            Focus::at(
-                analysis,
-                text,
-                self.head(),
-                self.focus_unit == FocusUnit::Sentence,
-            )
-        })
-    }
 
     /// The rows of the list: lines, tables and islands, and each line's row.
     fn rows(&self, analysis: &Analysis, text: &str, head: usize) -> RowLayout {
@@ -1249,29 +1209,31 @@ impl Editor {
             analysis,
             text,
             head,
-            &self.fold_overrides,
-            self.table_source,
+            self.session.fold_overrides(),
+            self.session.table_source(),
             crate::diagram::can_draw,
         )
     }
 
+    /// Rebuilds line views and rows, and tells the list which rows changed so
+    /// the others keep their measured heights and scroll position.
     fn refresh(&mut self) {
         let started = Instant::now();
-        let version = self.buffer.version();
+        let version = self.session.version();
         let analysis = if self.snapshot.version == Some(version) {
             std::mem::take(&mut self.snapshot.analysis)
         } else {
-            Rc::new(analyze(self.buffer.text()))
+            Rc::new(self.session.snapshot().analysis.clone())
         };
         let analyzed = started.elapsed();
-        let text = self.buffer.text();
+        let text = self.session.text();
         // While dragging, reveal only around the pointer; revealing the whole
         // selection would reflow the text under it.
         let head = self.head();
         let revealing = if self.selecting.is_some() {
             head..head
         } else {
-            self.selection.clone()
+            self.session.selection()
         };
         let caret = Caret::new(&analysis, revealing, head);
         let views: Vec<Rc<LineView>> = (0..analysis.line_count())
@@ -1284,7 +1246,7 @@ impl Editor {
             folds,
         } = self.rows(&analysis, text, head);
 
-        let focus = self.focus(&analysis, text);
+        let focus = self.session.snapshot().focus.clone();
         let keys = row_keys(&rows, &analysis, text, &views, focus.as_ref(), &folds);
 
         let changed = splice_changed_rows(&self.list, &self.snapshot.keys, &keys);
@@ -1293,14 +1255,12 @@ impl Editor {
             eprintln!(
                 "focal: {} lines, caret {:?}, analyze {:.2} ms, restyle {:.2} ms, {} rows changed",
                 views.len(),
-                self.selection,
+                self.session.selection(),
                 analyzed.as_secs_f64() * 1000.,
                 started.elapsed().saturating_sub(analyzed).as_secs_f64() * 1000.,
                 changed,
             );
         }
-        self.find_matches(version);
-        let text = self.buffer.text();
         let table_cells = rendered_table_cells(&analysis, text);
         // The accessibility nodes depend on the text and the rows only, not on
         // the caret, so keep them across caret moves.
@@ -1559,8 +1519,7 @@ impl Editor {
     /// markers) in the direction of `bias`.
     fn move_biased(&mut self, offset: usize, bias: Bias, cx: &mut Context<Self>) {
         let offset = self.snapshot.analysis.snap(offset, bias);
-        self.selection = offset..offset;
-        self.reversed = false;
+        self.session.set_selection(offset..offset, false);
         self.after_selection(cx);
     }
 
@@ -1571,18 +1530,18 @@ impl Editor {
     fn select_biased(&mut self, offset: usize, bias: Bias, cx: &mut Context<Self>) {
         let offset = self.snapshot.analysis.snap(offset, bias);
         let tail = self.tail();
-        self.reversed = offset < tail;
-        self.selection = tail.min(offset)..tail.max(offset);
+        self.session
+            .set_selection(tail.min(offset)..tail.max(offset), offset < tail);
         self.after_selection(cx);
     }
 
     fn after_selection(&mut self, cx: &mut Context<Self>) {
-        self.marked = None;
+        self.session.set_marked(None);
         // A table shown as source turns back into a grid once the caret leaves it.
-        if let Some(table) = self.table_source
+        if let Some(table) = self.session.table_source()
             && self.snapshot.analysis.table_at(self.head()) != Some(table)
         {
-            self.table_source = None;
+            self.session.set_table_source(None);
         }
         self.refresh();
         self.reveal_caret();
@@ -1613,35 +1572,47 @@ impl Editor {
         kind: EditKind,
         cx: &mut Context<Self>,
     ) {
-        let before = self.selection.clone();
-        let (edited, inserted) = (range.clone(), new.len());
-        self.buffer
-            .edit(range, new, before, selection.clone(), kind);
-        self.selection = selection;
-        self.reversed = false;
+        let outcome = self.session.apply(Command::ReplaceRange {
+            range,
+            text: new.to_owned(),
+            selection,
+            kind,
+        });
+        self.finish_edit(&outcome, cx);
+    }
+
+    fn apply_command(&mut self, command: Command, cx: &mut Context<Self>) {
+        self.grid = None;
+        let outcome = self.session.apply(command);
+        self.finish_edit(&outcome, cx);
+    }
+
+    fn finish_edit(&mut self, outcome: &EditOutcome, cx: &mut Context<Self>) {
+        if !outcome.text_changed && !outcome.selection_changed {
+            return;
+        }
         self.goal_x = None;
-        self.recompute_changes(false);
-        self.anchor_notes_after_edit(&edited, inserted);
+        if outcome.text_changed {
+            self.recompute_changes(false);
+            if let Some(edited) = &outcome.edited_range {
+                self.anchor_notes_after_edit(edited, outcome.inserted_len);
+            } else {
+                self.anchor_notes();
+            }
+        }
         self.refresh();
         if self.grid.is_none() {
             self.reveal_caret();
         }
-        self.schedule_save(cx);
+        if outcome.text_changed {
+            self.schedule_save(cx);
+        }
         cx.notify();
     }
 
-    fn apply(&mut self, change: editing::Change, cx: &mut Context<Self>) {
-        self.edit(
-            change.range,
-            &change.text,
-            change.selection,
-            EditKind::Other,
-            cx,
-        );
-    }
-
     fn insert(&mut self, text: &str, kind: EditKind, cx: &mut Context<Self>) {
-        let range = self.marked.take().unwrap_or_else(|| self.selection.clone());
+        let range = self.session.marked().unwrap_or_else(|| self.selection());
+        self.session.set_marked(None);
         let caret = range.start + text.len();
         self.edit(range, text, caret..caret, kind, cx);
     }
@@ -1652,31 +1623,9 @@ impl Editor {
         analysis.content_range(analysis.lines.line_of(offset)).start
     }
 
-    /// Applies a change and keeps the selection on the same text.
-    fn apply_keeping_selection(&mut self, change: &editing::Change, cx: &mut Context<Self>) {
-        let selection = self.shifted_selection(change);
-        self.edit(
-            change.range.clone(),
-            &change.text,
-            selection,
-            EditKind::Other,
-            cx,
-        );
-    }
-
     /// The selection moved along with the text around `change`.
     pub(crate) fn shifted_selection(&self, change: &editing::Change) -> Range<usize> {
-        let range = &change.range;
-        let shift = |at: usize| {
-            if at >= range.end {
-                at - range.len() + change.text.len()
-            } else if at > range.start {
-                range.start + change.text.len()
-            } else {
-                at
-            }
-        };
-        shift(self.selection.start)..shift(self.selection.end)
+        self.session.shifted_selection(change)
     }
 
     fn line_range_at(&self, offset: usize) -> Range<usize> {
@@ -1687,55 +1636,15 @@ impl Editor {
     // ---- Actions ---------------------------------------------------------
 
     fn backspace(&mut self, _: &Backspace, _: &mut Window, cx: &mut Context<Self>) {
-        if self.selection.is_empty() {
-            let head = self.head();
-            if let Some(change) = editing::backspace_prefix(&self.snapshot.analysis, head) {
-                self.apply(change, cx);
-                return;
-            }
-            let start = self.buffer.previous_grapheme(head);
-            if start == head {
-                return;
-            }
-            self.edit(start..head, "", start..start, EditKind::Deleting, cx);
-        } else {
-            let start = self.selection.start;
-            self.edit(
-                self.selection.clone(),
-                "",
-                start..start,
-                EditKind::Other,
-                cx,
-            );
-        }
+        self.apply_command(Command::Backspace, cx);
     }
 
     fn delete(&mut self, _: &Delete, _: &mut Window, cx: &mut Context<Self>) {
-        if self.selection.is_empty() {
-            let head = self.head();
-            let end = self.buffer.next_grapheme(head);
-            self.edit(head..end, "", head..head, EditKind::Other, cx);
-        } else {
-            let start = self.selection.start;
-            self.edit(
-                self.selection.clone(),
-                "",
-                start..start,
-                EditKind::Other,
-                cx,
-            );
-        }
+        self.apply_command(Command::Delete, cx);
     }
 
     fn delete_word_back(&mut self, _: &DeleteWordBack, _: &mut Window, cx: &mut Context<Self>) {
-        let head = self.head();
-        let start = if self.selection.is_empty() {
-            self.buffer.previous_word(head)
-        } else {
-            self.selection.start
-        };
-        let end = self.selection.end.max(head);
-        self.edit(start..end, "", start..start, EditKind::Other, cx);
+        self.apply_command(Command::DeleteWordBack, cx);
     }
 
     fn delete_to_visual_line_start(
@@ -1751,7 +1660,7 @@ impl Editor {
             .unwrap_or_else(|| self.line_range_at(head).start);
         // At the start of a visual line this is a plain backspace.
         let start = if start == head {
-            self.buffer.previous_grapheme(head)
+            self.session.buffer().previous_grapheme(head)
         } else {
             start
         };
@@ -1760,33 +1669,35 @@ impl Editor {
 
     fn left(&mut self, _: &Left, _: &mut Window, cx: &mut Context<Self>) {
         self.goal_x = None;
-        if self.selection.is_empty() {
-            let to = self.buffer.previous_grapheme(self.head());
+        let selection = self.selection();
+        if selection.is_empty() {
+            let to = self.session.buffer().previous_grapheme(self.head());
             self.move_biased(to, Bias::Left, cx);
         } else {
-            self.move_to(self.selection.start, cx);
+            self.move_to(selection.start, cx);
         }
     }
 
     fn right(&mut self, _: &Right, _: &mut Window, cx: &mut Context<Self>) {
         self.goal_x = None;
-        if self.selection.is_empty() {
-            let to = self.buffer.next_grapheme(self.head());
+        let selection = self.selection();
+        if selection.is_empty() {
+            let to = self.session.buffer().next_grapheme(self.head());
             self.move_to(to, cx);
         } else {
-            self.move_to(self.selection.end, cx);
+            self.move_to(selection.end, cx);
         }
     }
 
     fn select_left(&mut self, _: &SelectLeft, _: &mut Window, cx: &mut Context<Self>) {
         self.goal_x = None;
-        let to = self.buffer.previous_grapheme(self.head());
+        let to = self.session.buffer().previous_grapheme(self.head());
         self.select_biased(to, Bias::Left, cx);
     }
 
     fn select_right(&mut self, _: &SelectRight, _: &mut Window, cx: &mut Context<Self>) {
         self.goal_x = None;
-        let to = self.buffer.next_grapheme(self.head());
+        let to = self.session.buffer().next_grapheme(self.head());
         self.select_to(to, cx);
     }
 
@@ -1835,22 +1746,22 @@ impl Editor {
     }
 
     fn word_left(&mut self, _: &WordLeft, _: &mut Window, cx: &mut Context<Self>) {
-        let to = self.buffer.previous_word(self.head());
+        let to = self.session.buffer().previous_word(self.head());
         self.move_biased(to, Bias::Left, cx);
     }
 
     fn word_right(&mut self, _: &WordRight, _: &mut Window, cx: &mut Context<Self>) {
-        let to = self.buffer.next_word(self.head());
+        let to = self.session.buffer().next_word(self.head());
         self.move_to(to, cx);
     }
 
     fn select_word_left(&mut self, _: &SelectWordLeft, _: &mut Window, cx: &mut Context<Self>) {
-        let to = self.buffer.previous_word(self.head());
+        let to = self.session.buffer().previous_word(self.head());
         self.select_biased(to, Bias::Left, cx);
     }
 
     fn select_word_right(&mut self, _: &SelectWordRight, _: &mut Window, cx: &mut Context<Self>) {
-        let to = self.buffer.next_word(self.head());
+        let to = self.session.buffer().next_word(self.head());
         self.select_to(to, cx);
     }
 
@@ -1926,104 +1837,61 @@ impl Editor {
     }
 
     fn select_all(&mut self, _: &SelectAll, _: &mut Window, cx: &mut Context<Self>) {
-        self.selection = 0..self.text().len();
-        self.reversed = false;
+        let len = self.text().len();
+        self.session.set_selection(0..len, false);
         self.after_selection(cx);
     }
 
     fn newline(&mut self, _: &Newline, _: &mut Window, cx: &mut Context<Self>) {
-        self.insert_newline(cx);
-    }
-
-    /// A new line that continues the list or quote it is typed in.
-    fn insert_newline(&mut self, cx: &mut Context<Self>) {
-        let line = self.line_range_at(self.selection.start);
-        let ending = self.buffer.line_ending();
-        match editing::continue_list(self.text(), &line, &self.selection, ending) {
-            Some(change) => self.apply(change, cx),
-            None => self.insert(ending, EditKind::Other, cx),
-        }
+        self.apply_command(Command::Newline, cx);
     }
 
     fn plain_newline(&mut self, _: &PlainNewline, _: &mut Window, cx: &mut Context<Self>) {
-        let ending = self.buffer.line_ending();
-        self.insert(ending, EditKind::Other, cx);
+        self.apply_command(Command::PlainNewline, cx);
     }
 
     fn indent(&mut self, _: &Indent, _: &mut Window, cx: &mut Context<Self>) {
-        let lines = &self.snapshot.analysis.lines;
-        let line = lines.line_of(self.head());
-        match editing::indent_list_item(self.text(), lines, line) {
-            Some(change) => self.apply_keeping_selection(&change, cx),
-            None => self.insert("\t", EditKind::Typing, cx),
-        }
+        self.apply_command(Command::Indent, cx);
     }
 
     fn outdent(&mut self, _: &Outdent, _: &mut Window, cx: &mut Context<Self>) {
-        let lines = &self.snapshot.analysis.lines;
-        let line = lines.line_of(self.head());
-        if let Some(change) = editing::outdent_list_item(self.text(), lines, line) {
-            self.apply_keeping_selection(&change, cx);
-        }
+        self.apply_command(Command::Outdent, cx);
     }
 
     fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.selection.is_empty() {
-            let text = self.text()[self.selection.clone()].to_owned();
+        let selection = self.selection();
+        if !selection.is_empty() {
+            let text = self.text()[selection].to_owned();
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
     }
 
     fn cut(&mut self, _: &Cut, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.selection.is_empty() {
-            let text = self.text()[self.selection.clone()].to_owned();
+        let selection = self.selection();
+        if !selection.is_empty() {
+            let text = self.text()[selection.clone()].to_owned();
             cx.write_to_clipboard(ClipboardItem::new_string(text));
-            let start = self.selection.start;
-            self.edit(
-                self.selection.clone(),
-                "",
-                start..start,
-                EditKind::Other,
-                cx,
-            );
+            let start = selection.start;
+            self.edit(selection, "", start..start, EditKind::Other, cx);
         }
     }
 
     fn undo(&mut self, _: &Undo, window: &mut Window, cx: &mut Context<Self>) {
         self.close_cell(window, cx);
-        if let Some(selection) = self.buffer.undo() {
-            self.restore(selection, cx);
-        }
+        self.apply_command(Command::Undo, cx);
     }
 
     fn redo(&mut self, _: &Redo, window: &mut Window, cx: &mut Context<Self>) {
         self.close_cell(window, cx);
-        if let Some(selection) = self.buffer.redo() {
-            self.restore(selection, cx);
-        }
-    }
-
-    fn restore(&mut self, selection: Range<usize>, cx: &mut Context<Self>) {
-        self.grid = None;
-        let len = self.text().len();
-        self.selection = selection.start.min(len)..selection.end.min(len);
-        self.reversed = false;
-        self.recompute_changes(false);
-        self.anchor_notes();
-        self.refresh();
-        self.reveal_caret();
-        self.schedule_save(cx);
-        cx.notify();
+        self.apply_command(Command::Redo, cx);
     }
 
     fn bold(&mut self, _: &Bold, _: &mut Window, cx: &mut Context<Self>) {
-        let change = editing::toggle_wrap(self.text(), &self.selection, "**");
-        self.apply(change, cx);
+        self.apply_command(Command::Bold, cx);
     }
 
     fn highlight(&mut self, _: &Highlight, _: &mut Window, cx: &mut Context<Self>) {
-        let change = editing::toggle_wrap(self.text(), &self.selection, "==");
-        self.apply(change, cx);
+        self.apply_command(Command::Highlight, cx);
     }
 
     /// Shows the file in Finder.
@@ -2034,83 +1902,65 @@ impl Editor {
     }
 
     fn italic(&mut self, _: &Italic, _: &mut Window, cx: &mut Context<Self>) {
-        let change = editing::toggle_wrap(self.text(), &self.selection, "_");
-        self.apply(change, cx);
+        self.apply_command(Command::Italic, cx);
     }
 
     fn strikethrough(&mut self, _: &Strikethrough, _: &mut Window, cx: &mut Context<Self>) {
-        let change = editing::toggle_wrap(self.text(), &self.selection, "~~");
-        self.apply(change, cx);
+        self.apply_command(Command::Strikethrough, cx);
     }
 
     fn inline_code(&mut self, _: &InlineCode, _: &mut Window, cx: &mut Context<Self>) {
-        let change = editing::toggle_wrap(self.text(), &self.selection, "`");
-        self.apply(change, cx);
+        self.apply_command(Command::InlineCode, cx);
     }
 
     fn insert_link(&mut self, _: &InsertLink, _: &mut Window, cx: &mut Context<Self>) {
-        let change = editing::insert_link(self.text(), &self.selection);
-        self.apply(change, cx);
+        self.apply_command(Command::InsertLink, cx);
     }
 
     fn set_heading(&mut self, action: &SetHeading, _: &mut Window, cx: &mut Context<Self>) {
-        let lines = &self.snapshot.analysis.lines;
-        let change = editing::set_heading(self.text(), lines, &self.selection, action.0);
-        self.apply(change, cx);
-    }
-
-    fn toggle_prefix(&mut self, prefix: editing::BlockPrefix, cx: &mut Context<Self>) {
-        let lines = &self.snapshot.analysis.lines;
-        let change = editing::toggle_prefix(self.text(), lines, &self.selection, prefix);
-        self.apply(change, cx);
+        self.apply_command(Command::SetHeading(action.0), cx);
     }
 
     fn toggle_bullets(&mut self, _: &ToggleBullets, _: &mut Window, cx: &mut Context<Self>) {
-        self.toggle_prefix(editing::BlockPrefix::Bullet, cx);
+        self.apply_command(Command::ToggleBullets, cx);
     }
 
     fn toggle_numbers(&mut self, _: &ToggleNumbers, _: &mut Window, cx: &mut Context<Self>) {
-        self.toggle_prefix(editing::BlockPrefix::Numbered, cx);
+        self.apply_command(Command::ToggleNumbers, cx);
     }
 
     fn toggle_task(&mut self, _: &ToggleTask, _: &mut Window, cx: &mut Context<Self>) {
-        self.toggle_prefix(editing::BlockPrefix::Task, cx);
+        self.apply_command(Command::ToggleTask, cx);
     }
 
     fn toggle_quote(&mut self, _: &ToggleQuote, _: &mut Window, cx: &mut Context<Self>) {
-        self.toggle_prefix(editing::BlockPrefix::Quote, cx);
-    }
-
-    fn insert_block(&mut self, block: editing::Block, cx: &mut Context<Self>) {
-        let lines = &self.snapshot.analysis.lines;
-        let change = editing::insert_block(self.text(), lines, &self.selection, block);
-        self.apply(change, cx);
+        self.apply_command(Command::ToggleQuote, cx);
     }
 
     /// Inserts a table and starts editing its first cell.
     fn insert_table(&mut self, _: &InsertTable, window: &mut Window, cx: &mut Context<Self>) {
-        self.insert_block(editing::Block::Table, cx);
+        self.apply_command(Command::InsertTable, cx);
         if let Some(table) = self.snapshot.analysis.table_at(self.head()) {
             self.edit_cell(table, 0, 0, window, cx);
         }
     }
 
     fn insert_code_block(&mut self, _: &InsertCodeBlock, _: &mut Window, cx: &mut Context<Self>) {
-        self.insert_block(editing::Block::CodeBlock, cx);
+        self.apply_command(Command::InsertCodeBlock, cx);
     }
 
     fn insert_math(&mut self, _: &InsertMath, _: &mut Window, cx: &mut Context<Self>) {
-        self.insert_block(editing::Block::Math, cx);
+        self.apply_command(Command::InsertMath, cx);
     }
 
     /// How the file is stored, when it is not plain UTF-8: its encoding and
     /// classic Mac line endings.
     pub(crate) fn storage_note(&self) -> Option<String> {
-        self.document.storage_note()
+        self.session.document().storage_note()
     }
 
     pub(crate) const fn focus_mode(&self) -> bool {
-        self.focus_mode
+        self.session.focus_mode()
     }
 
     pub(crate) fn bar_state(&self) -> BarState {
@@ -2122,9 +1972,9 @@ impl Editor {
         let summary = status_summary(
             &self.snapshot.analysis,
             self.text(),
-            self.selection.clone(),
+            self.selection(),
             self.head(),
-            self.focus_mode,
+            self.focus_mode(),
             self.storage_note(),
             cached_words,
         );
@@ -2137,7 +1987,7 @@ impl Editor {
     }
 
     fn toggle_focus_mode(&mut self, _: &ToggleFocusMode, _: &mut Window, cx: &mut Context<Self>) {
-        self.focus_mode = !self.focus_mode;
+        self.session.apply(Command::ToggleFocusMode);
         self.refresh();
         // The first and last rows' padding depends on typewriter scrolling.
         self.remeasure();
@@ -2151,7 +2001,7 @@ impl Editor {
     }
 
     const fn typewriter_active(&self) -> bool {
-        self.focus_mode && self.typewriter
+        self.focus_mode() && self.typewriter
     }
 
     /// Scrolls the caret's line to the vertical center, using where it was
@@ -2345,7 +2195,7 @@ impl Editor {
                     .update_in(cx, |this, window, cx| {
                         this.discard_draft();
                         // Nothing of it is to be kept: let it go quietly.
-                        this.document.mark_saved(this.buffer.version());
+                        this.session.mark_saved();
                         this.conflict = false;
                         this.save_failed = false;
                         Self::then(after, window, cx);
@@ -2372,60 +2222,40 @@ impl Editor {
 
     // ---- Find --------------------------------------------------------------
 
-    /// Finds the query's matches again when the text or the query changed.
-    fn find_matches(&mut self, version: u64) {
-        let Some(query) = &self.query else {
-            self.found = Rc::default();
-            self.found_for = None;
-            return;
-        };
-        if self.found_for.as_ref() != Some(&(version, query.clone())) {
-            self.found = find::find_all(self.buffer.text(), query).into();
-            self.found_for = Some((version, query.clone()));
-        }
-    }
-
     /// Searches for `query` (or stops searching with `None`), selecting the
     /// first match at or after the selection.
     pub(crate) fn set_query(&mut self, query: Option<String>, cx: &mut Context<Self>) {
         let query = query.filter(|query| !query.is_empty());
-        if query == self.query {
+        if query.as_deref() == self.session.query() {
             return;
         }
-        self.query = query;
-        self.find_matches(self.buffer.version());
-        match find::next_match(&self.found, self.selection.start) {
-            Some(ix) => self.select(self.found[ix].clone(), cx),
+        self.session.set_query(query);
+        let found = self.session.found();
+        match find::next_match(found, self.selection().start) {
+            Some(ix) => self.select(found[ix].clone(), cx),
             None => cx.notify(),
         }
     }
 
     /// Selects the next match, or the previous one, wrapping around.
     pub(crate) fn find_step(&mut self, forward: bool, cx: &mut Context<Self>) {
-        let found = if forward {
-            find::next_match(&self.found, self.selection.end)
-        } else {
-            find::previous_match(&self.found, self.selection.start)
-        };
-        if let Some(ix) = found {
-            self.select(self.found[ix].clone(), cx);
+        if self.session.find_step(forward).is_some() {
+            self.after_selection(cx);
         }
     }
 
     /// Selects the next or previous match of `query` without highlighting
     /// the others, as ⌘G does with the find bar closed.
     pub(crate) fn find_again(&mut self, query: String, forward: bool, cx: &mut Context<Self>) {
-        self.query = Some(query);
-        self.find_matches(self.buffer.version());
+        self.session.set_query(Some(query));
         self.find_step(forward, cx);
-        self.query = None;
-        self.find_matches(self.buffer.version());
+        self.session.set_query(None);
         cx.notify();
     }
 
     /// The selected text, when it fits on one line, to search for.
     pub(crate) fn selected_line_text(&self) -> Option<String> {
-        let text = &self.text()[self.selection.clone()];
+        let text = &self.text()[self.selection()];
         (!text.is_empty() && !text.contains('\n')).then(|| text.to_owned())
     }
 
@@ -2433,30 +2263,38 @@ impl Editor {
     /// selected, only moves to the next match, so a stray selection is never
     /// replaced.
     pub(crate) fn replace_current(&mut self, replacement: &str, cx: &mut Context<Self>) {
-        if !self.found.contains(&self.selection) {
+        let range = self.selection();
+        if !self.session.replace_current(replacement) {
             self.find_step(true, cx);
             return;
         }
-        let range = self.selection.clone();
-        let end = range.start + replacement.len();
-        self.edit(range, replacement, end..end, EditKind::Other, cx);
-        if let Some(ix) = find::next_match(&self.found, end) {
-            self.select(self.found[ix].clone(), cx);
-        }
+        self.grid = None;
+        let outcome = EditOutcome {
+            text_changed: true,
+            edited_range: Some(range),
+            inserted_len: replacement.len(),
+            selection_changed: true,
+        };
+        self.finish_edit(&outcome, cx);
     }
 
     /// Replaces every match, as one undo step.
     pub(crate) fn replace_all(&mut self, replacement: &str, cx: &mut Context<Self>) {
-        if let Some(change) = find::replace_all(&self.found, self.text(), replacement) {
-            self.apply(change, cx);
+        if self.session.replace_all(replacement) {
+            self.grid = None;
+            let outcome = EditOutcome {
+                text_changed: true,
+                edited_range: None,
+                inserted_len: 0,
+                selection_changed: true,
+            };
+            self.finish_edit(&outcome, cx);
         }
     }
 
     /// While searching: which match is selected, and how many there are.
     pub(crate) fn find_status(&self) -> Option<(Option<usize>, usize)> {
-        self.query.as_ref()?;
-        let current = self.found.iter().position(|m| *m == self.selection);
-        Some((current, self.found.len()))
+        self.session.find_status()
     }
 
     // ---- Files -----------------------------------------------------------
@@ -2497,7 +2335,7 @@ impl Editor {
             self.draft = drafts.new_path();
         }
         if let Some(draft) = &self.draft
-            && let Err(error) = crate::drafts::write(draft, self.buffer.text())
+            && let Err(error) = crate::drafts::write(draft, self.text())
         {
             self.error = Some(format!("Could not keep a draft: {error:#}"));
             cx.notify();
@@ -2515,7 +2353,7 @@ impl Editor {
     pub(crate) fn restore_draft(&mut self, path: PathBuf) {
         self.draft = Some(path);
         // No file holds this text yet, whatever the buffer's version.
-        self.document.saved_version = u64::MAX;
+        self.session.document_mut().saved_version = u64::MAX;
     }
 
     /// Saves the text if it changed. Tells whether the file now holds it.
@@ -2549,11 +2387,10 @@ impl Editor {
                 return true;
             }
         }
-        let version = self.buffer.version();
-        let saved = match self.document.save(self.buffer.text(), version) {
+        let saved = match self.document.save_session(&mut self.session) {
             // A notice (saved as UTF-8 after all) shows in the banner.
             Ok(()) => {
-                self.error = self.document.notice.take();
+                self.error = self.session.document_mut().notice.take();
                 true
             }
             Err(error) => {
@@ -2576,7 +2413,7 @@ impl Editor {
         match document::read(path) {
             Ok((text, _)) if text == self.text() => {
                 self.document.stamp = stamp;
-                self.document.mark_saved(self.buffer.version());
+                self.session.mark_saved();
                 false
             }
             Ok(_) => true,
@@ -2643,16 +2480,15 @@ impl Editor {
         stamp: Option<Stamp>,
         cx: &mut Context<Self>,
     ) {
-        self.document.format = format;
         self.grid = None;
         self.keep_baseline();
         let old = self.text();
-        let selection = carry_offset(old, text, self.selection.start)
-            ..carry_offset(old, text, self.selection.end);
-        self.buffer.replace_all(text, selection.clone());
-        self.selection = selection;
+        let current = self.selection();
+        let selection =
+            carry_offset(old, text, current.start)..carry_offset(old, text, current.end);
+        self.session.reload_text(text, format, selection);
         self.document.stamp = stamp;
-        self.document.mark_saved(self.buffer.version());
+        self.document.state = self.session.document().clone();
         self.conflict = false;
         self.save_task = None;
         self.recompute_changes(true);
@@ -2861,8 +2697,7 @@ impl Editor {
         if event.modifiers.shift {
             self.select_to(offset, cx);
         } else {
-            self.selection = unit;
-            self.reversed = false;
+            self.session.set_selection(unit, false);
             self.after_selection(cx);
         }
     }
@@ -2887,15 +2722,13 @@ impl Editor {
         let unit = self.unit_at(offset, granularity);
         let (start, end) = (anchor.start.min(unit.start), anchor.end.max(unit.end));
         let reversed = unit.start < anchor.start;
-        if self.selection != (start..end) || self.reversed != reversed {
-            self.selection = start..end;
-            self.reversed = reversed;
+        if self.session.set_selection(start..end, reversed) {
             self.after_selection(cx);
         }
     }
 
     fn on_mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if self.selecting.take().is_some() && !self.selection.is_empty() {
+        if self.selecting.take().is_some() && !self.selection().is_empty() {
             self.refresh();
             cx.notify();
         }
@@ -2904,7 +2737,7 @@ impl Editor {
     fn unit_at(&self, offset: usize, granularity: Granularity) -> Range<usize> {
         match granularity {
             Granularity::Character => offset..offset,
-            Granularity::Word => self.buffer.word_at(offset),
+            Granularity::Word => self.session.buffer().word_at(offset),
             Granularity::Line => {
                 let range = self.line_range_at(offset);
                 let ending = self.text()[range.end..].find('\n').map_or(0, |ix| ix + 1);
@@ -2922,7 +2755,7 @@ impl Editor {
         };
         let at = marker.start + open + 1;
         let checked = matches!(self.text().as_bytes().get(at), Some(b'x' | b'X'));
-        let selection = self.selection.clone();
+        let selection = self.selection();
         self.edit(
             at..at + 1,
             if checked { " " } else { "x" },
@@ -2953,8 +2786,8 @@ impl Editor {
         ) else {
             return;
         };
-        self.selection = anchor.min(focus)..anchor.max(focus);
-        self.reversed = focus < anchor;
+        self.session
+            .set_selection(anchor.min(focus)..anchor.max(focus), focus < anchor);
         self.goal_x = None;
         self.after_selection(cx);
     }
@@ -3070,10 +2903,11 @@ impl Editor {
                 self.style_menu(&view, &issue, event.position, window, cx);
             } else {
                 // Anywhere else: a review note on the selection, or here.
-                if !(self.selection.start <= offset && offset <= self.selection.end) {
+                let selection = self.selection();
+                if !(selection.start <= offset && offset <= selection.end) {
                     self.move_to(offset, cx);
                 }
-                let label = if self.selection.is_empty() {
+                let label = if self.selection().is_empty() {
                     "Add Note on This Line…"
                 } else {
                     "Add Note…"
@@ -3086,8 +2920,7 @@ impl Editor {
         };
         let source = view.map.to_source(word.start)..view.map.to_source(word.end);
         let text = self.text()[source.clone()].to_owned();
-        self.selection = source.clone();
-        self.reversed = false;
+        self.session.set_selection(source.clone(), false);
         self.after_selection(cx);
 
         let guesses = self.spell.borrow().guesses(&view.text, word);
@@ -3120,7 +2953,8 @@ impl Editor {
 
     fn settings_changed(&mut self, cx: &mut Context<Self>) {
         let settings = cx.global::<Settings>();
-        self.focus_unit = settings.focus_unit;
+        self.session
+            .set_focus_unit(core_focus_unit(settings.focus_unit));
         self.typography = Typography::new(settings);
         self.typewriter = settings.typewriter;
         self.check_grammar = settings.check_grammar;
@@ -3142,13 +2976,14 @@ impl Editor {
         let (Some(boundary), None) = (chars.next(), chars.next()) else {
             return;
         };
+        let selection = self.selection();
         if !self.correct_spelling
-            || !self.selection.is_empty()
+            || !selection.is_empty()
             || !(boundary.is_whitespace() || ".,;:!?)".contains(boundary))
         {
             return;
         }
-        let end = self.selection.start - typed.len();
+        let end = selection.start - typed.len();
         let line = self.snapshot.analysis.lines.line_of(end);
         let line_start = self.snapshot.analysis.content_range(line).start;
         let before = &self.text()[line_start.min(end)..end];
@@ -3184,7 +3019,7 @@ impl Editor {
         let Some(correction) = self.spell.borrow().correction(&view.text, word) else {
             return;
         };
-        let caret = self.selection.start - (end - start) + correction.len();
+        let caret = selection.start - (end - start) + correction.len();
         self.edit(start..end, &correction, caret..caret, EditKind::Other, cx);
     }
 
@@ -3200,8 +3035,7 @@ impl Editor {
     ) {
         let source = view.map.to_source(issue.range.start)..view.map.to_source(issue.range.end);
         let text = self.text()[source.clone()].to_owned();
-        self.selection = source.clone();
-        self.reversed = false;
+        self.session.set_selection(source.clone(), false);
         self.after_selection(cx);
         let replace = |replacement: &str| ReplaceWord {
             range: source.clone(),
@@ -3410,7 +3244,7 @@ impl Editor {
     ) -> gpui_kit::AnyElement {
         // Focus mode dims the syntax around the words, even where it is bright.
         let focused = theme.focused();
-        let theme = if self.focus_mode { &focused } else { theme };
+        let theme = if self.focus_mode() { &focused } else { theme };
         let analysis = &self.snapshot.analysis;
         let info = analysis.info(line).clone();
         let view = self.snapshot.views[line].clone();
@@ -3518,7 +3352,7 @@ impl Editor {
         let code = matches!(info.kind, LineKind::Code) || code_fence;
         let rule = info.kind == LineKind::ThematicBreak && view.text.is_empty();
 
-        let selection = self.selection.clone();
+        let selection = self.selection();
         let head = self.head();
         let focused = self.focus_handle.clone();
         let painted = self.painted.clone();
@@ -3698,7 +3532,7 @@ impl Editor {
             &info.prefix,
             line,
             // Focus mode dims bullets, numbers and quote bars with the syntax.
-            &if prefix_dimmed || self.focus_mode {
+            &if prefix_dimmed || self.focus_mode() {
                 theme.faded()
             } else {
                 *theme
@@ -3727,7 +3561,7 @@ impl Editor {
             return row;
         }
         let fade = |color: Hsla| {
-            if self.focus_mode {
+            if self.focus_mode() {
                 color.opacity(theme.dimmed)
             } else {
                 color
@@ -3803,11 +3637,12 @@ impl Editor {
         cell: &Range<usize>,
         view: &LineView,
     ) -> Vec<(Range<usize>, bool)> {
+        let selection = self.selection();
         self.found_on(cell)
             .into_iter()
             .filter(|m| m.start >= cell.start && m.end <= cell.end)
             .map(|m| {
-                let current = m == self.selection;
+                let current = m == selection;
                 (
                     view.map.to_display(m.start)..view.map.to_display(m.end),
                     current,
@@ -3872,7 +3707,7 @@ impl Editor {
             return;
         };
         let folded = !fold.folded;
-        self.fold_overrides.insert(key.to_owned(), folded);
+        self.session.set_fold_override(key.to_owned(), folded);
         if let Some(path) = self.document.path.clone()
             && cx.has_global::<crate::fold_memory::FoldMemory>()
         {
@@ -3891,8 +3726,9 @@ impl Editor {
 
     /// The matches that touch `line`.
     pub(crate) fn found_on(&self, line: &Range<usize>) -> Vec<Range<usize>> {
-        let first = self.found.partition_point(|m| m.end < line.start);
-        self.found[first..]
+        let found = self.session.found();
+        let first = found.partition_point(|m| m.end < line.start);
+        found[first..]
             .iter()
             .take_while(|m| m.start <= line.end)
             .cloned()
@@ -4398,17 +4234,19 @@ impl EntityInputHandler for Editor {
         _: &mut Context<Self>,
     ) -> Option<UTF16Selection> {
         Some(UTF16Selection {
-            range: self.range_to_utf16(&self.selection),
-            reversed: self.reversed,
+            range: self.range_to_utf16(&self.selection()),
+            reversed: self.session.reversed(),
         })
     }
 
     fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
-        self.marked.as_ref().map(|range| self.range_to_utf16(range))
+        self.session
+            .marked()
+            .map(|range| self.range_to_utf16(&range))
     }
 
     fn unmark_text(&mut self, _: &mut Window, _: &mut Context<Self>) {
-        self.marked = None;
+        self.session.set_marked(None);
     }
 
     fn replace_text_in_range(
@@ -4420,9 +4258,9 @@ impl EntityInputHandler for Editor {
     ) {
         let range = range_utf16
             .map(|range| self.range_from_utf16(&range))
-            .or_else(|| self.marked.clone())
-            .unwrap_or_else(|| self.selection.clone());
-        self.marked = None;
+            .or_else(|| self.session.marked())
+            .unwrap_or_else(|| self.selection());
+        self.session.set_marked(None);
         let caret = range.start + text.len();
         self.edit(range, text, caret..caret, EditKind::Typing, cx);
         self.correct_finished_word(text, cx);
@@ -4438,8 +4276,8 @@ impl EntityInputHandler for Editor {
     ) {
         let range = range_utf16
             .map(|range| self.range_from_utf16(&range))
-            .or_else(|| self.marked.clone())
-            .unwrap_or_else(|| self.selection.clone());
+            .or_else(|| self.session.marked())
+            .unwrap_or_else(|| self.selection());
         let within = |utf16: usize| {
             text.char_indices()
                 .scan(0, |count, (ix, ch)| {
@@ -4455,7 +4293,8 @@ impl EntityInputHandler for Editor {
             |sel| range.start + within(sel.start)..range.start + within(sel.end),
         );
         self.edit(range.clone(), text, selection, EditKind::Typing, cx);
-        self.marked = (!text.is_empty()).then(|| range.start..range.start + text.len());
+        self.session
+            .set_marked((!text.is_empty()).then(|| range.start..range.start + text.len()));
     }
 
     fn bounds_for_range(
@@ -4519,8 +4358,8 @@ impl Render for Editor {
         let title = self.title();
         let a11y = self.a11y_source();
         let a11y_ids = self.a11y_ids.clone();
-        let a11y_selection = self.selection.clone();
-        let a11y_reversed = self.reversed;
+        let a11y_selection = self.selection();
+        let a11y_reversed = self.session.reversed();
         let a11y_editor = cx.entity().downgrade();
         let a11y_action_source = a11y.clone();
         div()
@@ -4541,7 +4380,8 @@ impl Render for Editor {
             .key_context({
                 let mut context = gpui_kit::KeyContext::new_with_defaults();
                 context.add(CONTEXT);
-                if self.dismissable_changes() && self.grid.is_none() && self.selection.is_empty() {
+                if self.dismissable_changes() && self.grid.is_none() && self.selection().is_empty()
+                {
                     context.add("changes");
                 }
                 context
@@ -4680,7 +4520,7 @@ impl Render for Editor {
                     .text_size(px(12.))
                     .text_color(if self.chrome_hidden {
                         theme.marker.opacity(0.)
-                    } else if self.focus_mode {
+                    } else if self.focus_mode() {
                         theme.marker.opacity(theme.dimmed)
                     } else {
                         theme.marker

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 import FocalCore
 @testable import FocalMobileUI
 
@@ -43,7 +44,7 @@ struct FocalMobileUITests {
     @Test("MarkdownStyler styles headings, bold, markers, and Focus Mode dimming")
     @MainActor
     func stylerAppliesHeadingAndFocusDimming() {
-        let vm = FocalEditorViewModel(text: "# Title\n\nSome **bold** text.")
+        let vm = FocalEditorViewModel(text: "# Title 👋\r\n\r\nSome **bold 世界** text.")
         vm.updateSelection(NSRange(location: 0, length: 0))
         vm.apply(.toggleFocusMode)
 
@@ -58,18 +59,17 @@ struct FocalMobileUITests {
         // Heading line should have larger font than body
         let titleLoc = (vm.text as NSString).range(of: "Title").location
         let bodyLoc = (vm.text as NSString).range(of: "Some").location
-        let titleFont = styled.attribute(.font, at: titleLoc, effectiveRange: nil) as? PlatformFont
-        let bodyFont = styled.attribute(.font, at: bodyLoc, effectiveRange: nil) as? PlatformFont
+        let boldLoc = (vm.text as NSString).range(of: "bold").location
+        let titleFont = styled.attribute(.font, at: titleLoc, effectiveRange: nil) as? UIFont
+        let bodyFont = styled.attribute(.font, at: bodyLoc, effectiveRange: nil) as? UIFont
+        let boldFont = styled.attribute(.font, at: boldLoc, effectiveRange: nil) as? UIFont
         #expect((titleFont?.pointSize ?? 0) > (bodyFont?.pointSize ?? 0))
+        #expect(boldFont?.fontDescriptor.symbolicTraits.contains(.traitBold) == true)
 
         // Focus Mode in dark mode dims non-focused body paragraph to 0.50 alpha
-        let bodyColor = styled.attribute(.foregroundColor, at: bodyLoc, effectiveRange: nil) as? PlatformColor
+        let bodyColor = styled.attribute(.foregroundColor, at: bodyLoc, effectiveRange: nil) as? UIColor
         var alpha: CGFloat = 0
-        #if canImport(AppKit)
-        bodyColor?.usingColorSpace(.sRGB)?.getRed(nil, green: nil, blue: nil, alpha: &alpha)
-        #elseif canImport(UIKit)
         bodyColor?.getRed(nil, green: nil, blue: nil, alpha: &alpha)
-        #endif
         #expect(abs(alpha - 0.50) < 0.02)
     }
 }

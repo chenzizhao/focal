@@ -69,7 +69,7 @@ impl Editor {
             &self.snapshot.analysis,
             &self.snapshot.views[line],
             self.text(),
-            self.selection.clone(),
+            self.selection(),
             head,
             self.grid.is_some(),
             plain,

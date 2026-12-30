@@ -1,5 +1,6 @@
 .build/
 .derived/
 .swiftpm/
+FocalMobile.xcodeproj/
 *.xcuserstate
 xcuserdata/

@@ -198,7 +198,7 @@ impl Editor {
         };
         match result {
             TableOpResult::EditAsMarkdown { table, caret } => {
-                self.table_source = Some(table);
+                self.session.set_table_source(Some(table));
                 window.focus(&self.focus_handle, cx);
                 self.move_to(caret, cx);
             }

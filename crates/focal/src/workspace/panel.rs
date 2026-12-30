@@ -91,7 +91,7 @@ impl Workspace {
         };
         let editor = self.editor.read(cx);
         let here = editor.path().map(PathBuf::from);
-        let selection = editor.selection.clone();
+        let selection = editor.selection();
         self.history.push((here, selection));
         self.open_file(root.join(file), window, cx);
         self.editor
@@ -369,7 +369,11 @@ impl Workspace {
             .flex()
             .flex_col()
             .gap(px(18.))
-            .child(statistics_section(editor.text(), &editor.selection, theme))
+            .child(statistics_section(
+                editor.text(),
+                &editor.selection(),
+                theme,
+            ))
             .child(goal_section(
                 focal_core::text_stats::word_count(editor.text()),
                 editor.path().is_some(),
@@ -408,7 +412,7 @@ impl Workspace {
                 .child("No headings yet. Start a line with # to add one.")
                 .into_any_element();
         }
-        let head = editor.selection.start;
+        let head = editor.selection().start;
         // The heading the caret is under.
         let text = editor.text();
         let current = headings.iter().rposition(|heading| {

@@ -5,16 +5,11 @@ let package = Package(
     name: "FocalMobile",
     platforms: [
         .iOS(.v16),
-        .macOS(.v14),
     ],
     products: [
         .library(
             name: "FocalMobileUI",
             targets: ["FocalMobileUI"]
-        ),
-        .executable(
-            name: "FocalMobilePreview",
-            targets: ["FocalMobilePreview"]
         ),
     ],
     dependencies: [
@@ -27,14 +22,6 @@ let package = Package(
                 .product(name: "FocalCore", package: "FocalCore"),
             ],
             path: "Sources/FocalMobileUI"
-        ),
-        .executableTarget(
-            name: "FocalMobilePreview",
-            dependencies: [
-                "FocalMobileUI",
-                .product(name: "FocalCore", package: "FocalCore"),
-            ],
-            path: "Sources/FocalMobilePreview"
         ),
         .testTarget(
             name: "FocalMobileUITests",

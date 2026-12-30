@@ -1,5 +1,6 @@
 .build/
 .swiftpm/
-Generated/libfocal_ffi.a
-Generated/FocalCoreFFI.xcframework/
-Generated/Headers/
+Generated/
+Sources/FocalCore/focal_ffi.swift
+Sources/focal_ffiFFI/include/focal_ffiFFI.h
+Sources/focal_ffiFFI/include/module.modulemap

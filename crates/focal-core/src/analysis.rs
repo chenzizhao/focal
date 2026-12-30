@@ -52,6 +52,10 @@ impl InlineStyle {
     /// A passage a review note is about.
     pub const NOTED: Self = Self(1 << 25);
 
+    pub const fn bits(self) -> u32 {
+        self.0
+    }
+
     pub const fn contains(self, other: Self) -> bool {
         self.0 & other.0 == other.0 && other.0 != 0
     }

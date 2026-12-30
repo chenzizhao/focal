@@ -108,6 +108,7 @@ pub struct EditorSession {
     found: Vec<Range<usize>>,
     found_for: Option<(u64, String)>,
     cached_words: Option<(u64, usize)>,
+    compute_rows: bool,
     snapshot: SessionSnapshot,
 }
 
@@ -139,10 +140,70 @@ impl EditorSession {
             found: Vec::new(),
             found_for: None,
             cached_words: None,
+            compute_rows: false,
             snapshot: SessionSnapshot::default(),
         };
         session.refresh();
         session
+    }
+
+    /// Enables or disables building `views`, `rows`, `folds`, and `keys`
+    /// during [`EditorSession::refresh`]. Lightweight frontends (e.g. iOS
+    /// `UITextView`) leave this `false` to skip GPUI row layout on every edit.
+    pub fn set_compute_rows(&mut self, enabled: bool) {
+        if self.compute_rows != enabled {
+            self.compute_rows = enabled;
+            self.refresh();
+        }
+    }
+
+    pub const fn buffer(&self) -> &Buffer {
+        &self.buffer
+    }
+
+    pub const fn buffer_mut(&mut self) -> &mut Buffer {
+        &mut self.buffer
+    }
+
+    /// Replaces the document text from an external reload (e.g. file changed on
+    /// disk), resetting the buffer and clamping the selection.
+    pub fn replace_document(&mut self, text: String, document: DocumentState) {
+        self.buffer = Buffer::new(text);
+        self.document = document;
+        let len = self.buffer.text().len();
+        self.selection = self.selection.start.min(len)..self.selection.end.min(len);
+        self.reversed = false;
+        self.marked = None;
+        self.cached_words = None;
+        self.found_for = None;
+        self.refresh();
+    }
+
+    /// Replaces the entire text as a single undoable step (e.g. external reload
+    /// on disk), updating encoding format and selection, marking saved, and
+    /// refreshing derived state.
+    pub fn reload_text(
+        &mut self,
+        text: &str,
+        format: crate::encoding::Format,
+        selection: Range<usize>,
+    ) {
+        self.document.format = format;
+        self.buffer.replace_all(text, selection.clone());
+        let len = self.buffer.text().len();
+        self.selection = clamp_char_boundary(self.text(), selection.start.min(len))
+            ..clamp_char_boundary(self.text(), selection.end.min(len));
+        self.reversed = false;
+        self.marked = None;
+        self.document.mark_saved(self.buffer.version());
+        self.refresh();
+    }
+
+    pub fn set_fold_overrides(&mut self, overrides: HashMap<String, bool>) {
+        self.fold_overrides = overrides;
+        if self.compute_rows {
+            self.refresh();
+        }
     }
 
     pub fn text(&self) -> &str {
@@ -179,6 +240,15 @@ impl EditorSession {
             self.selection.start
         } else {
             self.selection.end
+        }
+    }
+
+    /// The fixed (anchor) end of the selection.
+    pub const fn tail(&self) -> usize {
+        if self.reversed {
+            self.selection.end
+        } else {
+            self.selection.start
         }
     }
 
@@ -224,9 +294,10 @@ impl EditorSession {
         } else {
             clamped.end..clamped.start
         };
+        let reversed = reversed && !clamped.is_empty();
         let changed = self.selection != clamped || self.reversed != reversed;
         self.selection = clamped;
-        self.reversed = reversed && !self.selection.is_empty();
+        self.reversed = reversed;
         if changed {
             self.refresh();
         }
@@ -306,25 +377,15 @@ impl EditorSession {
     /// Rebuilds the derived snapshot using a frontend-supplied diagram predicate.
     pub fn refresh_with(&mut self, can_draw_diagram: impl Fn(DiagramLanguage) -> bool) {
         let version = self.buffer.version();
-        let analysis = if self.snapshot.version == version && !self.snapshot.views.is_empty() {
+        let reuse_analysis =
+            self.snapshot.version == version && self.snapshot.analysis.line_count() > 0;
+        let analysis = if reuse_analysis {
             std::mem::take(&mut self.snapshot.analysis)
         } else {
             analyze(self.buffer.text())
         };
         let text = self.buffer.text();
         let head = self.head();
-        let caret = Caret::new(&analysis, self.selection.clone(), head);
-        let views: Vec<LineView> = (0..analysis.line_count())
-            .map(|line| line_view(&analysis, text, line, Some(&caret)))
-            .collect();
-        let layout = build_rows(
-            &analysis,
-            text,
-            head,
-            &self.fold_overrides,
-            self.table_source,
-            can_draw_diagram,
-        );
         let focus = self.focus_mode.then(|| {
             Focus::at(
                 &analysis,
@@ -333,22 +394,45 @@ impl EditorSession {
                 self.focus_unit == FocusUnit::Sentence,
             )
         });
-        let keys = row_keys(
-            &layout.rows,
-            &analysis,
-            text,
-            &views,
-            focus.as_ref(),
-            &layout.folds,
-        );
+        let (views, rows, line_rows, folds, keys) = if self.compute_rows {
+            let caret = Caret::new(&analysis, self.selection.clone(), head);
+            let views: Vec<LineView> = (0..analysis.line_count())
+                .map(|line| line_view(&analysis, text, line, Some(&caret)))
+                .collect();
+            let layout = build_rows(
+                &analysis,
+                text,
+                head,
+                &self.fold_overrides,
+                self.table_source,
+                can_draw_diagram,
+            );
+            let keys = row_keys(
+                &layout.rows,
+                &analysis,
+                text,
+                &views,
+                focus.as_ref(),
+                &layout.folds,
+            );
+            (views, layout.rows, layout.line_rows, layout.folds, keys)
+        } else {
+            (
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                HashMap::new(),
+                Vec::new(),
+            )
+        };
         self.refresh_find_matches(version);
         self.snapshot = SessionSnapshot {
             version,
             analysis,
             views,
-            rows: layout.rows,
-            line_rows: layout.line_rows,
-            folds: layout.folds,
+            rows,
+            line_rows,
+            folds,
             focus,
             keys,
         };
@@ -411,22 +495,33 @@ impl EditorSession {
                 html,
                 in_grid,
             } => {
-                let line = self.snapshot.analysis.lines.line_of(self.head());
-                let resolved = self.snapshot.views.get(line).map_or_else(
-                    || plain.clone(),
-                    |view| {
-                        resolve_paste(
-                            &self.snapshot.analysis,
-                            view,
-                            self.text(),
-                            self.selection.clone(),
-                            self.head(),
-                            in_grid,
-                            &plain,
-                            html.as_deref(),
-                        )
-                    },
-                );
+                let head = self.head();
+                let line = self.snapshot.analysis.lines.line_of(head);
+                let resolved = if let Some(view) = self.snapshot.views.get(line) {
+                    resolve_paste(
+                        &self.snapshot.analysis,
+                        view,
+                        self.text(),
+                        self.selection.clone(),
+                        head,
+                        in_grid,
+                        &plain,
+                        html.as_deref(),
+                    )
+                } else {
+                    let caret = Caret::new(&self.snapshot.analysis, self.selection.clone(), head);
+                    let view = line_view(&self.snapshot.analysis, self.text(), line, Some(&caret));
+                    resolve_paste(
+                        &self.snapshot.analysis,
+                        &view,
+                        self.text(),
+                        self.selection.clone(),
+                        head,
+                        in_grid,
+                        &plain,
+                        html.as_deref(),
+                    )
+                };
                 self.insert_text(&resolved, EditKind::Other)
             }
         }

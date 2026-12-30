@@ -100,6 +100,7 @@ impl Document {
         )
     }
 
+    #[cfg(test)]
     pub fn save(&mut self, text: &str, version: u64) -> Result<()> {
         let Some(path) = &self.path else {
             return Ok(());
@@ -108,6 +109,18 @@ impl Document {
         write_replacing(path, &bytes).with_context(|| format!("writing {}", path.display()))?;
         self.stamp = Stamp::of(path);
         self.state.mark_saved(version);
+        Ok(())
+    }
+
+    pub fn save_session(&mut self, session: &mut focal_core::EditorSession) -> Result<()> {
+        let Some(path) = &self.path else {
+            return Ok(());
+        };
+        let bytes = session.encode_for_save();
+        write_replacing(path, &bytes).with_context(|| format!("writing {}", path.display()))?;
+        self.stamp = Stamp::of(path);
+        session.mark_saved();
+        self.state = session.document().clone();
         Ok(())
     }
 }

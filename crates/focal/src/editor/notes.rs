@@ -157,7 +157,7 @@ impl Editor {
     /// Anchors every note, nearest `near` when known, and keeps each found
     /// note's line in step, so the Notes tab and the next save are right.
     fn anchor_notes_near(&mut self, near: &[Option<usize>]) {
-        let text = self.buffer.text();
+        let text = self.session.text();
         let anchors: Vec<Anchor> = self
             .notes
             .iter()
@@ -181,11 +181,12 @@ impl Editor {
             );
             return;
         }
-        let range = if self.selection.is_empty() {
+        let selection = self.selection();
+        let range = if selection.is_empty() {
             let analysis = &self.snapshot.analysis;
             analysis.content_range(analysis.lines.line_of(self.head()))
         } else {
-            self.selection.clone()
+            selection
         };
         self.open_note_draft(range, None, window, cx);
     }

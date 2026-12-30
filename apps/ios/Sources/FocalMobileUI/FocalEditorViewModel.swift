@@ -76,7 +76,7 @@ public final class FocalEditorViewModel: ObservableObject {
         }
     }
 
-    /// Replaces a UTF-16 `NSRange` (as reported by `UITextView` / `NSTextView`)
+    /// Replaces a UTF-16 `NSRange` (as reported by `UITextView`)
     /// with `replacement`, keeping `FocalSession` as the single source of truth.
     public func replaceText(in nsRange: NSRange, with replacement: String) {
         let byteRange = Self.utf8Range(from: nsRange, in: text)

@@ -1,8 +1,7 @@
 import SwiftUI
 import FocalCore
 
-/// Minimal, iA Writer / Focal-inspired Markdown editor screen shared across
-/// iPhone, iPad, and the macOS preview shell.
+/// Minimal, iA Writer / Focal-inspired Markdown editor screen for iPhone and iPad.
 public struct FocalEditorScreen: View {
     @ObservedObject var viewModel: FocalEditorViewModel
     var isDark: Bool

@@ -187,7 +187,7 @@ impl Workspace {
                     .as_ref()
                     .is_some_and(|folder| folder.holds(path));
                 if in_folder {
-                    let from = (here, editor.selection.clone());
+                    let from = (here, editor.selection());
                     if self.open_file_at(path.clone(), fragment.as_ref(), window, cx) {
                         self.history.push(from);
                     }
@@ -497,7 +497,7 @@ impl Workspace {
     fn jump_to(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
         let editor = self.editor.read(cx);
         self.history
-            .push((editor.path().map(PathBuf::from), editor.selection.clone()));
+            .push((editor.path().map(PathBuf::from), editor.selection()));
         self.editor
             .update(cx, |editor, cx| editor.select(at..at, cx));
         let handle = self.editor.read(cx).focus_handle(cx);
@@ -561,7 +561,7 @@ impl Workspace {
         let on_pick = move |this: &mut Self, ix: usize, _: &mut Window, cx: &mut Context<Self>| {
             let editor = this.editor.read(cx);
             this.history
-                .push((editor.path().map(PathBuf::from), editor.selection.clone()));
+                .push((editor.path().map(PathBuf::from), editor.selection()));
             let at = offsets[ix];
             this.editor
                 .update(cx, |editor, cx| editor.select(at..at, cx));

@@ -1,0 +1,26 @@
+name: FocalMobile
+options:
+  bundleIdPrefix: com.focal
+  deploymentTarget:
+    iOS: "16.0"
+packages:
+  FocalMobile:
+    path: .
+targets:
+  FocalMobile:
+    type: application
+    platform: iOS
+    sources:
+      - path: FocalMobileApp
+    dependencies:
+      - package: FocalMobile
+        product: FocalMobileUI
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.focal.mobile
+        INFOPLIST_FILE: FocalMobileApp/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        SWIFT_VERSION: "5.9"
+        CODE_SIGN_STYLE: Automatic
