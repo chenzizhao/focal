@@ -1,0 +1,22 @@
+[package]
+name = "focal-ffi"
+version = "0.0.0"
+description = "UniFFI bindings exposing focal-core's EditorSession to Swift and other foreign frontends."
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["staticlib", "cdylib", "lib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi_bindgen.rs"
+
+[dependencies]
+focal-core = { workspace = true }
+uniffi = { version = "0.29", features = ["cli"] }
+
+[lints]
+workspace = true

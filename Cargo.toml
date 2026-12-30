@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/focal-core", "crates/focal"]
+members = ["crates/focal-core", "crates/focal-ffi", "crates/focal"]
 
 [workspace.package]
 edition = "2024"
