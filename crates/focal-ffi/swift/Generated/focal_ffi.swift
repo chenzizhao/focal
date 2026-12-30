@@ -569,6 +569,13 @@ public protocol FocalSessionProtocol: AnyObject, Sendable {
     func setSelection(start: UInt64, end: UInt64, reversed: Bool)  -> Bool
     
     /**
+     * Returns source-aligned style runs for every line in the raw document,
+     * keeping all Markdown markers in place (tagged with `STYLE_MARKER`) so
+     * native `UITextView` / `NSTextView` buffers stay 1:1 with source offsets.
+     */
+    func sourceLines()  -> [FfiSourceLine]
+    
+    /**
      * Computes the status bar summary for the document and caret.
      */
     func status()  -> FfiStatus
@@ -717,6 +724,18 @@ open func setSelection(start: UInt64, end: UInt64, reversed: Bool) -> Bool  {
         FfiConverterUInt64.lower(start),
         FfiConverterUInt64.lower(end),
         FfiConverterBool.lower(reversed),$0
+    )
+})
+}
+    
+    /**
+     * Returns source-aligned style runs for every line in the raw document,
+     * keeping all Markdown markers in place (tagged with `STYLE_MARKER`) so
+     * native `UITextView` / `NSTextView` buffers stay 1:1 with source offsets.
+     */
+open func sourceLines() -> [FfiSourceLine]  {
+    return try!  FfiConverterSequenceTypeFfiSourceLine.lift(try! rustCall() {
+    uniffi_focal_ffi_fn_method_focalsession_source_lines(self.uniffiClonePointer(),$0
     )
 })
 }
@@ -1062,6 +1081,129 @@ public func FfiConverterTypeFfiRange_lift(_ buf: RustBuffer) throws -> FfiRange 
 #endif
 public func FfiConverterTypeFfiRange_lower(_ value: FfiRange) -> RustBuffer {
     return FfiConverterTypeFfiRange.lower(value)
+}
+
+
+/**
+ * One raw source line with exact byte offsets and style runs (keeping all
+ * Markdown markers in place tagged with `STYLE_MARKER`), for native text views
+ * (`UITextView` / `NSTextView`) that edit the source buffer directly.
+ */
+public struct FfiSourceLine {
+    public var line: UInt64
+    public var start: UInt64
+    public var contentStart: UInt64
+    public var end: UInt64
+    public var runs: [FfiStyleRun]
+    public var headingLevel: UInt8
+    public var dimmed: Bool
+    public var caretOnLine: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(line: UInt64, start: UInt64, contentStart: UInt64, end: UInt64, runs: [FfiStyleRun], headingLevel: UInt8, dimmed: Bool, caretOnLine: Bool) {
+        self.line = line
+        self.start = start
+        self.contentStart = contentStart
+        self.end = end
+        self.runs = runs
+        self.headingLevel = headingLevel
+        self.dimmed = dimmed
+        self.caretOnLine = caretOnLine
+    }
+}
+
+#if compiler(>=6)
+extension FfiSourceLine: Sendable {}
+#endif
+
+
+extension FfiSourceLine: Equatable, Hashable {
+    public static func ==(lhs: FfiSourceLine, rhs: FfiSourceLine) -> Bool {
+        if lhs.line != rhs.line {
+            return false
+        }
+        if lhs.start != rhs.start {
+            return false
+        }
+        if lhs.contentStart != rhs.contentStart {
+            return false
+        }
+        if lhs.end != rhs.end {
+            return false
+        }
+        if lhs.runs != rhs.runs {
+            return false
+        }
+        if lhs.headingLevel != rhs.headingLevel {
+            return false
+        }
+        if lhs.dimmed != rhs.dimmed {
+            return false
+        }
+        if lhs.caretOnLine != rhs.caretOnLine {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(line)
+        hasher.combine(start)
+        hasher.combine(contentStart)
+        hasher.combine(end)
+        hasher.combine(runs)
+        hasher.combine(headingLevel)
+        hasher.combine(dimmed)
+        hasher.combine(caretOnLine)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiSourceLine: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiSourceLine {
+        return
+            try FfiSourceLine(
+                line: FfiConverterUInt64.read(from: &buf), 
+                start: FfiConverterUInt64.read(from: &buf), 
+                contentStart: FfiConverterUInt64.read(from: &buf), 
+                end: FfiConverterUInt64.read(from: &buf), 
+                runs: FfiConverterSequenceTypeFfiStyleRun.read(from: &buf), 
+                headingLevel: FfiConverterUInt8.read(from: &buf), 
+                dimmed: FfiConverterBool.read(from: &buf), 
+                caretOnLine: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiSourceLine, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.line, into: &buf)
+        FfiConverterUInt64.write(value.start, into: &buf)
+        FfiConverterUInt64.write(value.contentStart, into: &buf)
+        FfiConverterUInt64.write(value.end, into: &buf)
+        FfiConverterSequenceTypeFfiStyleRun.write(value.runs, into: &buf)
+        FfiConverterUInt8.write(value.headingLevel, into: &buf)
+        FfiConverterBool.write(value.dimmed, into: &buf)
+        FfiConverterBool.write(value.caretOnLine, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiSourceLine_lift(_ buf: RustBuffer) throws -> FfiSourceLine {
+    return try FfiConverterTypeFfiSourceLine.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiSourceLine_lower(_ value: FfiSourceLine) -> RustBuffer {
+    return FfiConverterTypeFfiSourceLine.lower(value)
 }
 
 
@@ -1578,6 +1720,31 @@ fileprivate struct FfiConverterSequenceTypeFfiLineView: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeFfiSourceLine: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiSourceLine]
+
+    public static func write(_ value: [FfiSourceLine], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiSourceLine.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiSourceLine] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiSourceLine]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiSourceLine.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeFfiStyleRun: FfiConverterRustBuffer {
     typealias SwiftType = [FfiStyleRun]
 
@@ -1631,6 +1798,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_focal_ffi_checksum_method_focalsession_set_selection() != 6575) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_focal_ffi_checksum_method_focalsession_source_lines() != 4030) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_focal_ffi_checksum_method_focalsession_status() != 32277) {

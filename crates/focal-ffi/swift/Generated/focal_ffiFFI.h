@@ -302,6 +302,11 @@ RustBuffer uniffi_focal_ffi_fn_method_focalsession_selection(void*_Nonnull ptr, 
 int8_t uniffi_focal_ffi_fn_method_focalsession_set_selection(void*_Nonnull ptr, uint64_t start, uint64_t end, int8_t reversed, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FOCAL_FFI_FN_METHOD_FOCALSESSION_SOURCE_LINES
+#define UNIFFI_FFIDEF_UNIFFI_FOCAL_FFI_FN_METHOD_FOCALSESSION_SOURCE_LINES
+RustBuffer uniffi_focal_ffi_fn_method_focalsession_source_lines(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FOCAL_FFI_FN_METHOD_FOCALSESSION_STATUS
 #define UNIFFI_FFIDEF_UNIFFI_FOCAL_FFI_FN_METHOD_FOCALSESSION_STATUS
 RustBuffer uniffi_focal_ffi_fn_method_focalsession_status(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
@@ -625,6 +630,12 @@ uint16_t uniffi_focal_ffi_checksum_method_focalsession_selection(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_FOCAL_FFI_CHECKSUM_METHOD_FOCALSESSION_SET_SELECTION
 #define UNIFFI_FFIDEF_UNIFFI_FOCAL_FFI_CHECKSUM_METHOD_FOCALSESSION_SET_SELECTION
 uint16_t uniffi_focal_ffi_checksum_method_focalsession_set_selection(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FOCAL_FFI_CHECKSUM_METHOD_FOCALSESSION_SOURCE_LINES
+#define UNIFFI_FFIDEF_UNIFFI_FOCAL_FFI_CHECKSUM_METHOD_FOCALSESSION_SOURCE_LINES
+uint16_t uniffi_focal_ffi_checksum_method_focalsession_source_lines(void
     
 );
 #endif

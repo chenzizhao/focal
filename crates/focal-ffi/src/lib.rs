@@ -67,6 +67,21 @@ pub struct FfiLineView {
     pub dimmed: bool,
 }
 
+/// One raw source line with exact byte offsets and style runs (keeping all
+/// Markdown markers in place tagged with `STYLE_MARKER`), for native text views
+/// (`UITextView` / `NSTextView`) that edit the source buffer directly.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct FfiSourceLine {
+    pub line: u64,
+    pub start: u64,
+    pub content_start: u64,
+    pub end: u64,
+    pub runs: Vec<FfiStyleRun>,
+    pub heading_level: u8,
+    pub dimmed: bool,
+    pub caret_on_line: bool,
+}
+
 /// Status bar summary for the document and current caret.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 #[allow(clippy::struct_excessive_bools)]
@@ -282,6 +297,51 @@ impl FocalSession {
                     runs,
                     heading_level,
                     dimmed,
+                }
+            })
+            .collect()
+    }
+
+    /// Returns source-aligned style runs for every line in the raw document,
+    /// keeping all Markdown markers in place (tagged with `STYLE_MARKER`) so
+    /// native `UITextView` / `NSTextView` buffers stay 1:1 with source offsets.
+    pub fn source_lines(&self) -> Vec<FfiSourceLine> {
+        let session = self.lock();
+        let snapshot = session.snapshot();
+        let text = session.text();
+        let head_line = snapshot.analysis.lines.line_of(session.head());
+        (0..snapshot.analysis.line_count())
+            .map(|line| {
+                let raw = snapshot.analysis.lines.range(line);
+                let content = snapshot.analysis.content_range(line);
+                let caret = focal_core::Caret::new(&snapshot.analysis, raw.clone(), raw.start);
+                let view = focal_core::line_view(&snapshot.analysis, text, line, Some(&caret));
+                let heading_level = match snapshot.analysis.info(line).kind {
+                    LineKind::Heading(level) => level,
+                    _ => 0,
+                };
+                let dimmed = focus::dims(
+                    snapshot.focus.as_ref(),
+                    &snapshot.analysis,
+                    &(line..line + 1),
+                );
+                let runs = view
+                    .runs
+                    .iter()
+                    .map(|run| FfiStyleRun {
+                        len: to_u64(run.len),
+                        style_bits: encode_style_bits(run.style),
+                    })
+                    .collect();
+                FfiSourceLine {
+                    line: to_u64(line),
+                    start: to_u64(raw.start),
+                    content_start: to_u64(content.start),
+                    end: to_u64(raw.end),
+                    runs,
+                    heading_level,
+                    dimmed,
+                    caret_on_line: line == head_line,
                 }
             })
             .collect()
