@@ -6,10 +6,11 @@ use gpui_kit::{App, Menu, MenuItem, OsAction, actions};
 #[cfg(target_os = "macos")]
 use crate::cli_install::{InstallCommand, UninstallCommand};
 use crate::editor::{
-    Bold, CloseWindow, Copy, CopyHtml, Cut, ExportHtml, ExportPdf, Highlight, InlineCode,
+    Bold, CloseWindow, Copy, CopyHtml, Cut, ExportHtml, ExportPdf, FoldAll, Highlight, InlineCode,
     InsertCodeBlock, InsertLink, InsertMath, InsertTable, Italic, OpenLink, Paste,
     PasteAsPlainText, Print, Quit, Redo, Save, SelectAll, SetHeading, ShowInFinder, Strikethrough,
-    ToggleBullets, ToggleFocusMode, ToggleNumbers, ToggleQuote, ToggleTask, Undo,
+    ToggleBullets, ToggleFocusMode, ToggleFold, ToggleNumbers, ToggleQuote, ToggleTask, Undo,
+    UnfoldAll,
 };
 use crate::find_bar::{Find, FindAndReplace, FindNext, FindPrevious};
 use crate::settings::{BiggerText, DefaultTextSize, OpenSettings, Settings, SmallerText};
@@ -149,6 +150,11 @@ pub fn set_menus(cx: &mut App) {
             MenuItem::action("Quick Open…", QuickOpen),
             MenuItem::action("Go to Heading…", GoToHeading),
             MenuItem::action("Focus Mode", ToggleFocusMode),
+            MenuItem::submenu(Menu::new("Fold").items([
+                MenuItem::action("Toggle Fold", ToggleFold),
+                MenuItem::action("Fold All", FoldAll),
+                MenuItem::action("Unfold All", UnfoldAll),
+            ])),
             MenuItem::submenu(
                 Menu::new("Syntax Highlight").items(
                     std::iter::once(

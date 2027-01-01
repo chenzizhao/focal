@@ -259,11 +259,12 @@ pub struct Fold {
     pub key: String,
 }
 
-/// The blocks that fold: callouts written to fold (Obsidian's `-` and `+`,
-/// MkDocs' `???`, VitePress' `details`) and HTML `<details>` with their
-/// `<summary>`.
+/// The blocks that fold: heading sections, callouts written to fold (Obsidian's
+/// `-` and `+`, MkDocs' `???`, VitePress' `details`), and HTML `<details>` with
+/// their `<summary>`.
 pub fn folds(analysis: &Analysis, text: &str) -> Vec<Fold> {
     let line = |ix: usize| text[analysis.lines.range(ix)].trim_end();
+    let count = analysis.line_count();
     let mut found: Vec<Fold> = crate::callouts::callouts(text)
         .into_iter()
         .filter_map(|callout| {
@@ -277,7 +278,33 @@ pub fn folds(analysis: &Analysis, text: &str) -> Vec<Fold> {
             })
         })
         .collect();
-    let count = analysis.line_count();
+    let top_headings: Vec<_> = analysis
+        .headings
+        .iter()
+        .filter(|h| {
+            let info = analysis.info(h.lines.start);
+            info.quote_depth == 0 && info.prefix.levels.is_empty()
+        })
+        .collect();
+    for (ix, heading) in top_headings.iter().enumerate() {
+        let mut end = top_headings[ix + 1..]
+            .iter()
+            .find(|next| next.level <= heading.level)
+            .map_or(count, |next| next.lines.start);
+        if end == count && end > 1 && text[analysis.lines.range(end - 1)].is_empty() {
+            end -= 1;
+        }
+        let has_content = (heading.lines.end..end).any(|l| !line(l).trim().is_empty());
+        if has_content {
+            let title = heading.lines.start;
+            found.push(Fold {
+                title,
+                body: title + 1..end,
+                folded: false,
+                key: line(title).to_owned(),
+            });
+        }
+    }
     for start in 0..count {
         let opening = line(start).trim_start().to_ascii_lowercase();
         if !(opening.starts_with("<details") && opening.ends_with('>'))
@@ -305,6 +332,14 @@ pub fn folds(analysis: &Analysis, text: &str) -> Vec<Fold> {
         }
     }
     found.sort_by_key(|fold| fold.title);
+    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for fold in &mut found {
+        let n = seen.entry(fold.key.clone()).or_insert(0);
+        *n += 1;
+        if *n > 1 {
+            fold.key = format!("{}#{n}", fold.key);
+        }
+    }
     found
 }
 
@@ -599,6 +634,89 @@ mod tests {
         );
         assert!(!fold("<details open>\n<summary>More</summary>\nx\n</details>\n")[0].folded);
         assert!(fold("> [!note] Plain\n> x\n").is_empty(), "not foldable");
+    }
+
+    #[test]
+    fn heading_sections_fold_nested_and_disambiguate_duplicates() {
+        let text = "\
+# One
+intro
+
+## Sub
+body
+
+# Two
+### Notes
+first
+
+## Sibling
+### Notes
+second
+
+# Empty
+
+# End
+";
+        let got = folds(&analyze(text), text);
+        assert_eq!(
+            got,
+            [
+                Fold {
+                    title: 0,
+                    body: 1..6,
+                    folded: false,
+                    key: "# One".into(),
+                },
+                Fold {
+                    title: 3,
+                    body: 4..6,
+                    folded: false,
+                    key: "## Sub".into(),
+                },
+                Fold {
+                    title: 6,
+                    body: 7..14,
+                    folded: false,
+                    key: "# Two".into(),
+                },
+                Fold {
+                    title: 7,
+                    body: 8..10,
+                    folded: false,
+                    key: "### Notes".into(),
+                },
+                Fold {
+                    title: 10,
+                    body: 11..14,
+                    folded: false,
+                    key: "## Sibling".into(),
+                },
+                Fold {
+                    title: 11,
+                    body: 12..14,
+                    folded: false,
+                    key: "### Notes#2".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn setext_and_quoted_headings_fold_rules() {
+        let setext = "Title\n=====\n\nBody\n";
+        assert_eq!(
+            folds(&analyze(setext), setext),
+            [Fold {
+                title: 0,
+                body: 1..4,
+                folded: false,
+                key: "Title".into(),
+            }]
+        );
+        // A setext heading with no body does not fold its own underline.
+        assert!(folds(&analyze("Title\n=====\n"), "Title\n=====\n").is_empty());
+        // Headings inside blockquotes do not fold document sections.
+        assert!(folds(&analyze("> # Quoted\n\nBody\n"), "> # Quoted\n\nBody\n").is_empty());
     }
 
     #[test]
