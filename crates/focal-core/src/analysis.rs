@@ -351,6 +351,13 @@ pub struct CodeBlock {
     pub language: Option<String>,
 }
 
+/// A heading (ATX, setext, or HTML): its level (1..=6) and its source lines.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HeadingBlock {
+    pub level: u8,
+    pub lines: Range<usize>,
+}
+
 /// A marker or style clipped to one line.
 #[derive(Clone, Debug)]
 pub(crate) struct Piece {
@@ -374,6 +381,7 @@ pub struct Analysis {
     pub display_math: Vec<(Range<usize>, String)>,
     pub tables: Vec<Table>,
     pub code_blocks: Vec<CodeBlock>,
+    pub headings: Vec<HeadingBlock>,
     pub(crate) line_markers: Vec<Vec<Piece>>,
     pub(crate) line_styles: Vec<Vec<Piece>>,
 }
@@ -511,6 +519,7 @@ pub fn analyze(text: &str) -> Analysis {
         display_math: Vec::new(),
         tables: Vec::new(),
         code_blocks: Vec::new(),
+        headings: Vec::new(),
         stack: Vec::new(),
         containers: Vec::new(),
     };
@@ -571,6 +580,7 @@ struct Builder<'a> {
     display_math: Vec<(Range<usize>, String)>,
     tables: Vec<Table>,
     code_blocks: Vec<CodeBlock>,
+    headings: Vec<HeadingBlock>,
     stack: Vec<Frame<'a>>,
     containers: Vec<Container>,
 }
@@ -911,6 +921,10 @@ impl<'a> Builder<'a> {
         for line in lines.clone() {
             self.infos[line].kind = LineKind::Heading(level as u8);
         }
+        self.headings.push(HeadingBlock {
+            level: level as u8,
+            lines: lines.clone(),
+        });
         let content = content.unwrap_or(range.end..range.end);
         for marker in [range.start..content.start, content.end..range.end] {
             if !marker.is_empty() {
@@ -1196,10 +1210,12 @@ impl<'a> Builder<'a> {
         apply_centering(self.text, &self.lines, &mut infos);
         let mut links = self.links;
         let mut images = self.images;
+        let mut headings = self.headings;
         apply_html(
             self.text,
             &self.lines,
             &mut infos,
+            &mut headings,
             &mut Found {
                 markers: &mut markers,
                 styles: &mut styles,
@@ -1207,6 +1223,7 @@ impl<'a> Builder<'a> {
                 images: &mut images,
             },
         );
+        headings.sort_by_key(|h| h.lines.start);
         let line_markers = bucket(&self.lines, count, markers.iter().map(|m| &m.range));
         let line_styles = bucket(&self.lines, count, styles.iter().map(|s| &s.range));
         Analysis {
@@ -1220,6 +1237,7 @@ impl<'a> Builder<'a> {
             display_math: self.display_math,
             tables: self.tables,
             code_blocks: self.code_blocks,
+            headings,
             line_markers,
             line_styles,
         }
@@ -1468,7 +1486,13 @@ fn apply_centering(text: &str, lines: &LineIndex, infos: &mut [LineInfo]) {
     }
 }
 
-fn apply_html(text: &str, lines: &LineIndex, infos: &mut [LineInfo], found: &mut Found<'_>) {
+fn apply_html(
+    text: &str,
+    lines: &LineIndex,
+    infos: &mut [LineInfo],
+    headings: &mut Vec<HeadingBlock>,
+    found: &mut Found<'_>,
+) {
     use crate::html_inline::{breaks, elements, heading, image, is_wrapper};
     for (line, info) in infos.iter_mut().enumerate() {
         if !matches!(
@@ -1502,6 +1526,10 @@ fn apply_html(text: &str, lines: &LineIndex, infos: &mut [LineInfo], found: &mut
         if let Some((level, element)) = heading(source) {
             let (open, close) = (element.open, element.close);
             info.kind = LineKind::Heading(level);
+            headings.push(HeadingBlock {
+                level,
+                lines: line..line + 1,
+            });
             found.unquiet(&range);
             found.hide(at(open), this_line.clone(), None);
             found.hide(at(close), this_line, None);

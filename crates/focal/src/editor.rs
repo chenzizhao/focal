@@ -101,6 +101,9 @@ actions!(
         Bold,
         Italic,
         ToggleFocusMode,
+        ToggleFold,
+        FoldAll,
+        UnfoldAll,
         CloseWindow,
         Quit,
         ShowCharacterPalette,
@@ -299,6 +302,9 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("secondary-5", SetHeading(5), context),
         KeyBinding::new("secondary-6", SetHeading(6), context),
         KeyBinding::new("secondary-d", ToggleFocusMode, context),
+        KeyBinding::new("secondary-alt-[", ToggleFold, context),
+        KeyBinding::new("secondary-alt-shift-[", FoldAll, context),
+        KeyBinding::new("secondary-alt-shift-]", UnfoldAll, context),
         KeyBinding::new("secondary-w", CloseWindow, context),
         KeyBinding::new("secondary-q", Quit, None),
         #[cfg(target_os = "macos")]
@@ -4027,6 +4033,72 @@ impl Editor {
             .into_any_element()
     }
 
+    /// Opens or closes the fold on the caret's line, or the innermost fold
+    /// containing the caret.
+    fn toggle_fold_action(&mut self, _: &ToggleFold, _: &mut Window, cx: &mut Context<Self>) {
+        let head_line = self.snapshot.analysis.lines.line_of(self.head());
+        let key = self
+            .snapshot
+            .folds
+            .get(&head_line)
+            .map(|fold| fold.key.clone())
+            .or_else(|| {
+                self.snapshot
+                    .folds
+                    .iter()
+                    .filter(|(_, fold)| fold.body.contains(&head_line))
+                    .max_by_key(|(title, _)| **title)
+                    .map(|(_, fold)| fold.key.clone())
+            });
+        if let Some(key) = key {
+            self.toggle_fold(&key, cx);
+        }
+    }
+
+    fn fold_all(&mut self, _: &FoldAll, _: &mut Window, cx: &mut Context<Self>) {
+        self.set_all_folds(true, cx);
+    }
+
+    fn unfold_all(&mut self, _: &UnfoldAll, _: &mut Window, cx: &mut Context<Self>) {
+        self.set_all_folds(false, cx);
+    }
+
+    fn set_all_folds(&mut self, folded: bool, cx: &mut Context<Self>) {
+        if self.snapshot.folds.is_empty() {
+            return;
+        }
+        let entries: Vec<(usize, String, Range<usize>)> = self
+            .snapshot
+            .folds
+            .iter()
+            .map(|(&title, fold)| (title, fold.key.clone(), fold.body.clone()))
+            .collect();
+        let path = self.document.path.clone();
+        for (_, key, _) in &entries {
+            self.fold_overrides.insert(key.clone(), folded);
+            if let Some(path) = &path
+                && cx.has_global::<crate::fold_memory::FoldMemory>()
+            {
+                cx.global_mut::<crate::fold_memory::FoldMemory>()
+                    .set(path, key, folded);
+            }
+        }
+        let head_line = self.snapshot.analysis.lines.line_of(self.head());
+        if folded
+            && let Some(outermost) = entries
+                .iter()
+                .filter(|(_, _, body)| body.contains(&head_line))
+                .map(|(title, _, _)| *title)
+                .min()
+        {
+            let end = self.snapshot.analysis.lines.range(outermost).end;
+            self.move_to(end, cx);
+            return;
+        }
+        self.refresh();
+        cx.notify();
+    }
+
     /// Opens or closes the fold named `key`. Folding with the caret inside
     /// moves the caret to the fold's title.
     pub(crate) fn toggle_fold(&mut self, key: &str, cx: &mut Context<Self>) {
@@ -4789,6 +4861,9 @@ impl Render for Editor {
             .on_action(cx.listener(Self::insert_code_block))
             .on_action(cx.listener(Self::insert_math))
             .on_action(cx.listener(Self::toggle_focus_mode))
+            .on_action(cx.listener(Self::toggle_fold_action))
+            .on_action(cx.listener(Self::fold_all))
+            .on_action(cx.listener(Self::unfold_all))
             .on_action(cx.listener(Self::show_character_palette))
             .on_action(cx.listener(Self::close_window))
             .on_action(cx.listener(Self::replace_word))
