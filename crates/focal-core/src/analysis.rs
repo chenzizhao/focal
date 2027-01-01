@@ -471,6 +471,25 @@ pub(crate) const fn options() -> Options {
         .union(Options::ENABLE_HEADING_ATTRIBUTES)
 }
 
+/// Whether a `pulldown-cmark` heading is a Setext H2 whose underline is a
+/// single `-` (optionally with trailing spaces or tabs). `CommonMark` parses
+/// `- PL\n  - ` and `Paragraph\n- ` as Setext H2 headings while the user is
+/// typing an empty bullet item.
+pub(crate) fn is_single_dash_setext(text: &str, range: &Range<usize>, level: HeadingLevel) -> bool {
+    if level != HeadingLevel::H2 {
+        return false;
+    }
+    let trimmed_end = range.start + text[range.clone()].trim_end_matches(['\n', '\r']).len();
+    let Some(nl) = text[range.start..trimmed_end].rfind('\n') else {
+        return false;
+    };
+    let last_line = &text[range.start + nl + 1..trimmed_end];
+    let after_prefix = last_line.trim_start_matches([' ', '\t', '>']);
+    after_prefix
+        .strip_prefix('-')
+        .is_some_and(|rest| rest.bytes().all(|b| matches!(b, b' ' | b'\t')))
+}
+
 /// Analyzes the whole text. Parsing is fast enough to run after every edit.
 pub fn analyze(text: &str) -> Analysis {
     let lines = LineIndex::new(text);
@@ -884,6 +903,9 @@ impl<'a> Builder<'a> {
         content: Option<Range<usize>>,
         level: HeadingLevel,
     ) {
+        if is_single_dash_setext(self.text, range, level) {
+            return;
+        }
         let range = self.trim_line_ending(range);
         let lines = self.lines.lines_of(&range);
         for line in lines.clone() {
@@ -1162,6 +1184,7 @@ impl<'a> Builder<'a> {
 
         let mut markers = self.markers;
         let mut styles = self.styles;
+        apply_empty_list_items(self.text, &self.lines, &mut infos, &styles);
         apply_callouts(
             self.text,
             &self.lines,
@@ -1200,6 +1223,57 @@ impl<'a> Builder<'a> {
             line_markers,
             line_styles,
         }
+    }
+}
+
+/// Recognizes empty list items (`- `, `* `, `+ `, `1. `, `1) `) that
+/// `CommonMark` swallowed into the preceding paragraph (because an empty list
+/// item cannot interrupt a paragraph). Renders them as list items immediately
+/// so typing the first character causes no layout jump.
+fn apply_empty_list_items(
+    text: &str,
+    lines: &LineIndex,
+    infos: &mut [LineInfo],
+    styles: &[StyleSpan],
+) {
+    let bytes = text.as_bytes();
+    for (line, info) in infos.iter_mut().enumerate() {
+        if info.kind != LineKind::Text || info.prefix.marker.is_some() {
+            continue;
+        }
+        let line_range = lines.range(line);
+        let content_start = info.prefix.content_start;
+        if content_start >= line_range.end {
+            continue;
+        }
+        let mut at = content_start;
+        while at < line_range.end && at - content_start < 3 && bytes[at] == b' ' {
+            at += 1;
+        }
+        let marker_start = at;
+        let (marker, after_marker) = match bytes.get(at) {
+            Some(b'-' | b'*' | b'+') => (ListMarker::Bullet, at + 1),
+            Some(b'1') if matches!(bytes.get(at + 1), Some(b'.' | b')')) => {
+                (ListMarker::Ordered(text[at..at + 2].to_owned()), at + 2)
+            }
+            _ => continue,
+        };
+        if after_marker >= line_range.end
+            || !bytes[after_marker..line_range.end]
+                .iter()
+                .all(|b| matches!(b, b' ' | b'\t'))
+        {
+            continue;
+        }
+        if styles
+            .iter()
+            .any(|s| s.range.start < line_range.start && s.range.end > line_range.end)
+        {
+            continue;
+        }
+        info.prefix.levels.push(PrefixLevel::List(Some(marker)));
+        info.prefix.marker = Some(marker_start..line_range.end);
+        info.prefix.content_start = line_range.end;
     }
 }
 
@@ -1766,6 +1840,86 @@ mod tests {
         assert_eq!(analysis.infos[3].kind, LineKind::Heading(1));
         assert_eq!(marker_texts(text, &analysis), ["# ", "\n==="]);
         assert_eq!(analysis.markers[0].reveal, Reveal::Lines(0..1));
+    }
+
+    #[test]
+    fn empty_sub_bullet_does_not_turn_parent_item_into_setext_heading() {
+        let text = "My feedback last time:\n- PS\n  - access compute resources\n- PL\n  - ";
+        let analysis = analyze(text);
+        assert_eq!(analysis.infos[3].kind, LineKind::Text);
+        assert_eq!(analysis.infos[4].kind, LineKind::Text);
+        assert_eq!(
+            analysis.infos[3].prefix.levels,
+            [PrefixLevel::List(Some(ListMarker::Bullet))]
+        );
+        assert_eq!(
+            analysis.infos[4].prefix.levels,
+            [
+                PrefixLevel::List(None),
+                PrefixLevel::List(Some(ListMarker::Bullet))
+            ]
+        );
+        assert_eq!(analysis.infos[4].prefix.content_start, text.len());
+
+        // Matches the typed state (`  - a`) so typing a letter causes no jump.
+        let typed = format!("{text}a");
+        let after = analyze(&typed);
+        assert_eq!(analysis.infos[3].kind, after.infos[3].kind);
+        assert_eq!(analysis.infos[4].kind, after.infos[4].kind);
+        assert_eq!(analysis.infos[4].prefix, after.infos[4].prefix);
+    }
+
+    #[test]
+    fn single_dash_after_paragraph_is_not_a_setext_heading() {
+        let with_space = "Intro:\n- ";
+        let analysis = analyze(with_space);
+        assert_eq!(analysis.infos[0].kind, LineKind::Text);
+        assert_eq!(analysis.infos[1].kind, LineKind::Text);
+        assert_eq!(
+            analysis.infos[1].prefix.levels,
+            [PrefixLevel::List(Some(ListMarker::Bullet))]
+        );
+        assert_eq!(analysis.infos[1].prefix.content_start, with_space.len());
+
+        // A bare `-` without trailing space does not enlarge the line above
+        // and does not become a bullet until space is typed.
+        let bare = "- PL\n  -";
+        let bare_analysis = analyze(bare);
+        assert_eq!(bare_analysis.infos[0].kind, LineKind::Text);
+        assert_eq!(bare_analysis.infos[1].kind, LineKind::Text);
+        assert_eq!(
+            bare_analysis.infos[1].prefix.levels,
+            [PrefixLevel::List(None)]
+        );
+
+        // Multi-dash underlines remain Setext H2 headings.
+        let setext = "Sub\n--\n";
+        let setext_analysis = analyze(setext);
+        assert_eq!(setext_analysis.infos[0].kind, LineKind::Heading(2));
+        assert_eq!(setext_analysis.infos[1].kind, LineKind::Heading(2));
+    }
+
+    #[test]
+    fn empty_nested_list_items_render_before_typing_for_all_markers() {
+        for (empty, typed) in [
+            ("* PL\n  * ", "* PL\n  * a"),
+            ("+ PL\n  + ", "+ PL\n  + a"),
+            ("1. PL\n   1. ", "1. PL\n   1. a"),
+            ("1) PL\n   1) ", "1) PL\n   1) a"),
+            ("Intro:\n* ", "Intro:\n* a"),
+            ("Intro:\n1. ", "Intro:\n1. a"),
+        ] {
+            let before = analyze(empty);
+            let after = analyze(typed);
+            assert_eq!(before.infos[0].kind, LineKind::Text, "{empty:?}");
+            assert_eq!(before.infos[1].kind, LineKind::Text, "{empty:?}");
+            assert_eq!(before.infos[1].prefix, after.infos[1].prefix, "{empty:?}");
+        }
+
+        // Inside a multi-line inline code span, `* ` is code, not a list item.
+        let code = "`code\n* \nmore`";
+        let code_analysis = analyze(code);
+        assert!(code_analysis.infos[1].prefix.levels.is_empty());
     }
 
     #[test]
