@@ -20,11 +20,13 @@ pub fn outline(text: &str) -> Vec<Heading> {
     {
         match event {
             Event::Start(Tag::Heading { level, .. }) => {
-                open = Some(Heading {
-                    level: level as u8,
-                    title: String::new(),
-                    offset: range.start,
-                });
+                if !crate::analysis::is_single_dash_setext(text, &range, level) {
+                    open = Some(Heading {
+                        level: level as u8,
+                        title: String::new(),
+                        offset: range.start,
+                    });
+                }
             }
             Event::End(TagEnd::Heading(_)) => headings.extend(open.take()),
             Event::Text(text) | Event::Code(text) | Event::InlineMath(text) => {
@@ -104,6 +106,7 @@ mod tests {
             titles("Title\n=====\n\nSub\n---\n"),
             [(1, "Title".into()), (2, "Sub".into())]
         );
+        assert!(titles("- PL\n  - ").is_empty());
     }
 
     #[test]
